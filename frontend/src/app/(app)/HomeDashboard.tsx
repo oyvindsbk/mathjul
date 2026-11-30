@@ -9,6 +9,7 @@ import type { Recipe } from "@/lib/mock-data";
 import { recipeHref } from "@/lib/recipe-url";
 import { JulHomeCard } from "@/components/jul/JulHomeCard";
 import { OfflineNotice } from "@/components/OfflineNotice";
+import { useReconnectKey } from "@/lib/offline/fallback";
 
 function RecipeCard({ recipe, token }: { recipe: Recipe; token: string | null }) {
   return (
@@ -30,7 +31,7 @@ function RecipeCard({ recipe, token }: { recipe: Recipe; token: string | null })
             <span className="text-gray-500">Oppskrift bilde</span>
           )}
         </Link>
-        <div className="absolute top-2 right-2 bg-white/80 rounded-full p-1 shadow">
+        <div className="absolute top-2 right-2 bg-white/80 rounded-full p-1 shadow empty:hidden">
           <HeartButton
             recipeId={recipe.id}
             initialLiked={recipe.isLikedByMe ?? false}
@@ -104,6 +105,7 @@ export default function HomeDashboard() {
   const [newest, setNewest] = useState<Recipe[]>([]);
   const [loadingFavorites, setLoadingFavorites] = useState(true);
   const [loadingNewest, setLoadingNewest] = useState(true);
+  const reconnectKey = useReconnectKey();
 
   useEffect(() => {
     if (authLoading) return;
@@ -119,7 +121,7 @@ export default function HomeDashboard() {
       .then(setNewest)
       .catch(() => setNewest([]))
       .finally(() => setLoadingNewest(false));
-  }, [authLoading, token]);
+  }, [authLoading, token, reconnectKey]);
 
   return (
     <div className="min-h-screen bg-gray-50 py-10 px-4 sm:px-6 lg:px-8">

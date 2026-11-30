@@ -8,6 +8,8 @@ import { ProfileHeader } from "@/components/profil/ProfileHeader";
 import { RecipeSection } from "@/components/profil/RecipeSection";
 import { OfflineSection } from "@/components/profil/OfflineSection";
 import type { Recipe } from "@/lib/mock-data";
+import { OfflineNotice } from "@/components/OfflineNotice";
+import { useReconnectKey } from "@/lib/offline/fallback";
 
 export default function ProfilPage() {
   const { token, name, nickname, isLoading: authLoading } = useAuth();
@@ -17,6 +19,7 @@ export default function ProfilPage() {
   const [loadingRecipes, setLoadingRecipes] = useState(true);
   const [loadingFavorites, setLoadingFavorites] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const reconnectKey = useReconnectKey();
 
   useEffect(() => {
     if (authLoading) return;
@@ -38,7 +41,7 @@ export default function ProfilPage() {
       .then(setFavorites)
       .catch(() => setLoadError("Kunne ikke laste favorittene dine"))
       .finally(() => setLoadingFavorites(false));
-  }, [authLoading, token]);
+  }, [authLoading, token, reconnectKey]);
 
   if (authLoading) {
     return (
@@ -70,6 +73,7 @@ export default function ProfilPage() {
   return (
     <div className="min-h-screen bg-gray-50 py-4 md:py-12 px-3 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
+        <OfflineNotice />
         <ProfileHeader
           displayName={displayName}
           recipeCount={myRecipes.length}

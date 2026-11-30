@@ -40,7 +40,7 @@ export function RecipeGridCard({ recipe, token, showHeart = true }: RecipeGridCa
           )}
         </Link>
         {showHeart && token && (
-          <div className="absolute top-2 right-2 bg-white/80 rounded-full p-1 shadow">
+          <div className="absolute top-2 right-2 bg-white/80 rounded-full p-1 shadow empty:hidden">
             <HeartButton
               recipeId={recipe.id}
               initialLiked={recipe.isLikedByMe ?? false}

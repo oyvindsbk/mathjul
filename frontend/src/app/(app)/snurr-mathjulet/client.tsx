@@ -6,6 +6,7 @@ import { recipeService } from '@/lib/services/recipe.service';
 import { useAuth } from '@/lib/context/AuthContext';
 import type { Recipe, Category } from '@/lib/mock-data';
 import { recipeHref } from '@/lib/recipe-url';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import SnurrLoading from './loading';
 import FilterPanel from './FilterPanel';
 import OptionList, { type OptionCandidate } from './OptionList';
@@ -267,6 +268,7 @@ export default function SnurrClient() {
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4">
       <div className="max-w-2xl mx-auto">
+        <OfflineNotice />
         <div className="mb-6">
           <Link href="/" className="text-blue-600 hover:underline text-sm">
             ← Tilbake til oppskrifter

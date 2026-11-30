@@ -15,6 +15,8 @@ import { useSnowLevel } from "@/components/jul/useSnowLevel";
 import { SnowLevelSlider } from "@/components/jul/SnowLevelSlider";
 import { JulMusicToggle, JulNowPlaying } from "@/components/jul/JulMusicToggle";
 import { useJulMusic } from "@/components/jul/useJulMusic";
+import { OfflineNotice } from "@/components/OfflineNotice";
+import { useReconnectKey } from "@/lib/offline/fallback";
 
 /** Every recipe tagged Jul, grouped into Christmas sections (feature 066). */
 export default function JulPage() {
@@ -24,6 +26,7 @@ export default function JulPage() {
   const [error, setError] = useState<string | null>(null);
   const [snowLevel, setSnowLevel] = useSnowLevel();
   const music = useJulMusic();
+  const reconnectKey = useReconnectKey();
 
   useEffect(() => {
     if (authLoading) return;
@@ -47,7 +50,7 @@ export default function JulPage() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, token]);
+  }, [authLoading, token, reconnectKey]);
 
   const sections = useMemo(() => groupJulRecipes(recipes), [recipes]);
   const busy = authLoading || loading;
@@ -71,6 +74,8 @@ export default function JulPage() {
             </div>
             <JulNowPlaying music={music} />
           </header>
+
+          <OfflineNotice />
 
           {busy ? (
             <div
