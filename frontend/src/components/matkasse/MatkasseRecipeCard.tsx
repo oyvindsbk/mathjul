@@ -2,7 +2,8 @@ import { LEVERANDOR_COLORS, LEVERANDOR_LABELS, type MatkasseRecipe } from '@/lib
 
 interface Props {
   recipe: MatkasseRecipe;
-  onDelete: (id: number) => void;
+  /** Omitted while offline: the card is read-only and cannot be dragged onto a day. */
+  onDelete?: (id: number) => void;
 }
 
 export function MatkasseRecipeCard({ recipe, onDelete }: Props) {
@@ -11,12 +12,12 @@ export function MatkasseRecipeCard({ recipe, onDelete }: Props) {
 
   return (
     <div
-      draggable
+      draggable={onDelete !== undefined}
       onDragStart={(e) => {
         e.dataTransfer.setData("matkasseRecipeId", String(recipe.id));
         e.dataTransfer.effectAllowed = "copy";
       }}
-      className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gray-200 hover:border-gray-300 transition-colors group cursor-grab active:cursor-grabbing active:opacity-70"
+      className={`flex items-start gap-3 p-3 bg-white rounded-lg border border-gray-200 hover:border-gray-300 transition-colors group ${onDelete ? "cursor-grab active:cursor-grabbing active:opacity-70" : ""}`}
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-1">
@@ -29,6 +30,7 @@ export function MatkasseRecipeCard({ recipe, onDelete }: Props) {
           <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{recipe.beskrivelse}</p>
         )}
       </div>
+      {onDelete && (
       <div className="flex flex-col gap-1 shrink-0">
         <button
           onClick={() => onDelete(recipe.id)}
@@ -40,6 +42,7 @@ export function MatkasseRecipeCard({ recipe, onDelete }: Props) {
           </svg>
         </button>
       </div>
+      )}
     </div>
   );
 }

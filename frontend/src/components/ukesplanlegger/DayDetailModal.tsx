@@ -21,6 +21,8 @@ interface Props {
   onDeleteEntry: (entryId: number) => void;
   onMoveEntry: (entryId: number, newDate: Date) => void;
   onUpdateNote: (entryId: number, title: string, note: string | null) => void;
+  /** Offline (074 R7): entries can be opened, but not moved, edited, removed or added. */
+  readOnly?: boolean;
 }
 
 /** Touch targets are 44px per the mobile baseline established in spec 028. */
@@ -36,6 +38,7 @@ export function DayDetailModal({
   onDeleteEntry,
   onMoveEntry,
   onUpdateNote,
+  readOnly = false,
 }: Props) {
   const [movingEntryId, setMovingEntryId] = useState<number | null>(null);
   const [moveDate, setMoveDate] = useState("");
@@ -257,21 +260,31 @@ export function DayDetailModal({
                       </div>
                     ) : (
                       <div className="mt-2 flex flex-wrap gap-1">
-                        {plan.recipeId != null && (
+                        {plan.recipeId != null && (readOnly ? (
+                          // A document navigation: offline, a client one would need an RSC payload.
+                          <a
+                            href={recipeHref(plan.recipeId, plan.recipe?.title ?? "")}
+                            className={`${ACTION_BUTTON} inline-flex items-center text-blue-600 hover:bg-blue-50`}
+                          >
+                            Åpne
+                          </a>
+                        ) : (
                           <Link
                             href={recipeHref(plan.recipeId, plan.recipe?.title ?? "")}
                             className={`${ACTION_BUTTON} inline-flex items-center text-blue-600 hover:bg-blue-50`}
                           >
                             Åpne
                           </Link>
-                        )}
+                        ))}
+                        {!readOnly && (
                         <button
                           onClick={() => startMove(plan)}
                           className={`${ACTION_BUTTON} text-gray-700 hover:bg-gray-100`}
                         >
                           Flytt
                         </button>
-                        {isCustom && (
+                        )}
+                        {isCustom && !readOnly && (
                           <button
                             onClick={() => startNoteEdit(plan)}
                             className={`${ACTION_BUTTON} text-gray-700 hover:bg-gray-100`}
@@ -279,12 +292,14 @@ export function DayDetailModal({
                             Notat
                           </button>
                         )}
+                        {!readOnly && (
                         <button
                           onClick={() => onDeleteEntry(plan.id)}
                           className={`${ACTION_BUTTON} text-red-600 hover:bg-red-50`}
                         >
                           Fjern
                         </button>
+                        )}
                       </div>
                     )}
                   </li>
@@ -294,7 +309,11 @@ export function DayDetailModal({
           )}
         </div>
 
-        {!isPast && (
+        {readOnly ? (
+          <p className="px-5 py-4 shrink-0 border-t border-gray-100 mt-3 text-sm text-gray-500" data-testid="planner-readonly-note">
+            Endringer krever nett.
+          </p>
+        ) : !isPast && (
           <div className="flex flex-col gap-2 px-5 py-4 shrink-0 border-t border-gray-100 mt-3">
             <button
               onClick={onAddRecipe}
