@@ -8,7 +8,7 @@
   - Endpoints: `GET /oda`, `POST /oda/connect`, `DELETE /oda`, and `GET /api/oda/callback`, with the creator check.
   - xUnit with a fake HTTP handler: the creator-only rule, the state check and expiry, encrypted storage (no plain token in the database), disconnect deleting everything, feature off without a key.
   - Gate: build and test.
-- [ ] Task 2: MCP client.
+- [x] Task 2: MCP client.
   - `IOdaMcpClient` with `SearchProducts`, `LikelyToBuy`, `AddToCart` and `GetCart`, over the C# MCP SDK (or JSON-RPC if the SDK fights the bearer token).
   - Refresh on expiry or 401; set `NeedsReconnect` when refresh fails.
   - Typed DTOs for the tool results.

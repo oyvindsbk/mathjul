@@ -21,6 +21,7 @@ Matching is a pure function, so its rules can be tested without Oda.
 - **Dynamic client registration, stored in the database** per redirect URI. Each environment (local, prod) registers itself on first use, with no manual setup at Oda.
 - **AES-GCM with a Key Vault key**, not ASP.NET Data Protection: no key ring to persist across container restarts, and one secret to rotate. Without a key the feature is off, never storing plain tokens.
 - **Rules before AI for matching.** Remembered, then usual items, then whole-word search. It is predictable and free, and an uncertain item is simply asked about. An LLM fallback can be added if the rules miss too much.
+- **Plain JSON-RPC instead of the C# MCP SDK** (decided in Task 2). The feature needs only `initialize` and `tools/call`; owning the HTTP calls keeps the bearer token, refresh and 401 handling in one place and adds no dependency. Each call opens a fresh session, which is fine at a few calls per user action.
 - **Pending logins in memory.** They live ten minutes. A restart mid-login means trying again, which is cheaper than a table.
 - **New list status `i-kurv`** instead of marking items bought: in the cart is not the same as bought. 061 made `Status` a string for exactly this.
 - **Stacked on 075.** The Handleliste view, suggestions and namespace from 075 are needed, so this branch starts from `075-handleliste`. Merge 075 first.

@@ -102,6 +102,9 @@ builder.Services.AddSingleton<RecipeApi.Features.Oda.OdaPendingLogins>();
 builder.Services.AddScoped<RecipeApi.Features.Oda.OdaClientStore>();
 builder.Services.AddHttpClient<RecipeApi.Features.Oda.IOdaOAuthClient, RecipeApi.Features.Oda.OdaOAuthClient>(
     client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<RecipeApi.Features.Oda.OdaMcpTransport>(
+    client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddScoped<RecipeApi.Features.Oda.IOdaMcpClient, RecipeApi.Features.Oda.OdaMcpClient>();
 builder.Services.AddHealthChecks();
 
 // Register AI recipe processors: enabled when AiFoundry config is present, disabled otherwise.
