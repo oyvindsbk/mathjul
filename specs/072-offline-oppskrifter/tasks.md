@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- [x] Task 1: Backend: add `GET /api/recipes/offline-manifest` (id, updatedAt, imageUrls) with the visibility filter and a cheap projection. Resolve the step-image open question. Add xUnit tests in `backend/RecipeApi.Tests/` for visibility (own, group, public, other user's private excluded) and the response shape. Gate: `dotnet build` plus `dotnet test`.
+- [x] Task 1: Backend: add `GET /api/recipes/offline-manifest` (id, updatedAt, imageUrl) with the visibility filter and a cheap projection. Resolve the step-image open question. Add xUnit tests in `backend/RecipeApi.Tests/` for visibility (own, group, public, other user's private excluded) and the response shape. Gate: `dotnet build` plus `dotnet test`.
 - [ ] Task 2: Frontend: `src/lib/offline/db.ts` (IndexedDB wrapper) and `store.ts` (listRecipes, getRecipe, getStatus, clearAll, user-scoping meta). Add `getOfflineManifest()` to `recipe.service.ts`. Gate: lint, tsc, build.
 - [ ] Task 3: Frontend: `src/lib/offline/sync.ts`. Covers the manifest diff, detail fetch with concurrency 4, removal of stale recipes, image cache add/prune (`recipe-images-offline`, `mode: "cors"`, best-effort), the 15-minute throttle, the single-flight lock, the user change → clear rule, `storage.persist()`, and `QuotaExceededError` handling. Gate: lint, tsc, build.
 - [ ] Task 4: Frontend: `OfflineSync` component and `useOfflineSync` hook mounted in `(app)/layout.tsx`. Triggers on auth ready, the `online` event, and manual calls. Disabled when mocking. `logout()` in AuthContext calls `clearAll()`. Gate: lint, tsc, build.
