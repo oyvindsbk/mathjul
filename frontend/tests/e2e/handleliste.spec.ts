@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { API, GROUP_ID, mockGroups, mondayKey, seedAuth } from './helpers/api';
 import { mockShoppingList, type FakeShoppingItem, type FakeSuggestion } from './helpers/shopping-api';
+import { mockOda } from './helpers/oda-api';
 
 /** Handleliste in the planner, with suggestions from the week plan (spec 075). */
 
@@ -39,6 +40,8 @@ test.beforeEach(async ({ page }) => {
   await seedAuth(page);
   await mockGroups(page);
   await mockPlanner(page);
+  // The list asks for the Oda status; without Oda it must work exactly as before.
+  await mockOda(page);
 });
 
 test.describe('Handleliste i ukesplanleggeren', () => {

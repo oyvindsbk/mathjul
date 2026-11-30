@@ -31,7 +31,7 @@
   - Key Vault secret `Oda--TokenEncryptionKey` and the `Oda:CallbackUrl` setting in Bicep for the API container.
   - Local setup notes: user-secrets key, callback on localhost.
   - Gate: `az bicep build`.
-- [ ] Task 8: E2E with a mocked API.
+- [x] Task 8: E2E with a mocked API.
   - The connect button only for the creator, and the member view.
   - A review with uncertain and automatic items, then sending, the cart link and the `i-kurv` section.
   - "Pleier å kjøpe" adding to the list.
