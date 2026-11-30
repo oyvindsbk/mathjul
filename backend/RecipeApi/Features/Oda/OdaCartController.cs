@@ -99,6 +99,38 @@ public class OdaCartController(RecipeDbContext db, IOdaMcpClient oda, TimeProvid
         return items.Select(i => matches[i.Id]).ToList();
     }
 
+    // GET /api/groups/{groupId}/oda/usual
+    /// <summary>
+    /// "Pleier å kjøpe" (R13): the group's usual Oda items that nothing on the list already
+    /// names, whatever its status. Fetched live; nothing from Oda is stored.
+    /// </summary>
+    [HttpGet("usual")]
+    public async Task<ActionResult<List<OdaProductDto>>> Usual(int groupId, CancellationToken ct)
+    {
+        var email = GetCallerEmail();
+        if (email == null) return Unauthorized();
+        if (await RequireCreatorAsync(groupId, email) is { } denied) return denied;
+
+        var onList = await Db.ShoppingListItems
+            .AsNoTracking()
+            .Where(i => i.GroupId == groupId)
+            .Select(i => new OdaMatchItem(i.Id, i.Name, i.NormalizedName, i.Quantity, i.Unit))
+            .ToListAsync(ct);
+
+        try
+        {
+            var usual = await oda.LikelyToBuyAsync(groupId, ct);
+            return Ok(usual
+                .Where(p => p.IsAvailable && !onList.Any(item => OdaMatcher.NamesItem(p, item)))
+                .Select(OdaProductDto.From)
+                .ToList());
+        }
+        catch (Exception ex) when (IsOdaFailure(ex))
+        {
+            return OdaFailure(ex);
+        }
+    }
+
     // POST /api/groups/{groupId}/oda/cart
     [HttpPost("cart")]
     public async Task<ActionResult<OdaFillResultDto>> Fill(int groupId, [FromBody] OdaFillRequest request, CancellationToken ct)

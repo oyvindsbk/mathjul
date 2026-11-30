@@ -418,6 +418,34 @@ public sealed class OdaCartEndpointTests : IDisposable
         Assert.Empty(_oda.CartCalls);
     }
 
+    // ── Usual items ────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Usual_LeavesOutWhatTheListNames_AndUnavailableProducts()
+    {
+        Seed("melk");
+        Seed("Brød", status: ShoppingListStatuses.Bought);
+        _oda.Usual.AddRange([
+            P(1, "Tine Lettmelk 1 l"), P(2, "Grovbrød"), P(3, "Bananer 5 stk"), P(4, "Kaffe 250 g", available: false),
+        ]);
+
+        var usual = Value(await Controller().Usual(_ctx.GroupId, default));
+
+        // "brød" (bought) names "Grovbrød" as a compound end, so it is left out too.
+        Assert.Equal([3L], usual.Select(p => p.Id));
+    }
+
+    [Fact]
+    public async Task Usual_OnlyTheCreator_AndOdaFailuresMap()
+    {
+        var member = await Controller(SecondMemberEmail).Usual(_ctx.GroupId, default);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(member.Result).StatusCode);
+
+        _oda.Failure = new OdaReconnectRequiredException();
+        var failed = await Controller().Usual(_ctx.GroupId, default);
+        Assert.Equal(409, Assert.IsType<ObjectResult>(failed.Result).StatusCode);
+    }
+
     // ── Related list behaviour ─────────────────────────────────────────────
 
     [Fact]

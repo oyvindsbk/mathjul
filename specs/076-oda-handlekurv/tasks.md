@@ -20,7 +20,7 @@
   - `POST /oda/cart/preview` and `POST /oda/cart` (one fill per group at a time, 429 handling).
   - Tests for every matching rule, the quantity math, and partial failure (nothing marked `i-kurv` that Oda rejected).
   - Gate: build and test.
-- [ ] Task 4: `GET /oda/usual` (R13) with tests. Gate: build and test.
+- [x] Task 4: `GET /oda/usual` (R13) with tests. Gate: build and test.
 - [ ] Task 5: Groups page Oda section (R1–R3). `oda.service.ts`, `OdaSection` (creator vs member states, the `?oda=` message, reconnect), and the `/personvern` page with its public route (R14). Gate: lint, tsc, build.
 - [ ] Task 6: Handleliste with Oda (R6–R13).
   - The "Legg i Oda-handlekurven" button.
