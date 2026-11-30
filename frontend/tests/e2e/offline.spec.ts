@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { mockRecipes, type Recipe } from '../../src/lib/mock-data';
 import { recipeHref } from '../../src/lib/recipe-url';
-import { API } from './helpers/stock-api';
+import { API } from './helpers/api';
 
 /**
  * Offline recipes (spec 072), and offline lists and planner (spec 074).

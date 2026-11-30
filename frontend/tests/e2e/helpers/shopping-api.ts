@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { API, GROUP_ID } from './stock-api';
+import { API, GROUP_ID } from './api';
 
 export interface FakeShoppingItem {
   id: number;
@@ -11,15 +11,34 @@ export interface FakeShoppingItem {
   status: string;
 }
 
-export interface ShoppingState {
-  items: FakeShoppingItem[];
-  /** Locations passed to move-to-stock, in call order. */
-  moves: string[];
+export interface FakeSuggestion {
+  name: string;
+  normalizedName: string;
+  quantities: { quantity: number | null; unit: string | null }[];
+  recipes: string[];
 }
 
-/** In-memory stand-in for the shopping-list endpoints. */
-export async function mockShoppingList(page: Page, seeds: FakeShoppingItem[] = []): Promise<ShoppingState> {
-  const state: ShoppingState = { items: [...seeds], moves: [] };
+export interface FakeWeek {
+  suggestions: FakeSuggestion[];
+  withoutIngredients?: { date: string; title: string }[];
+}
+
+export interface ShoppingState {
+  items: FakeShoppingItem[];
+  /** `weekStart` of every suggestions request, in call order. */
+  suggestionWeeks: string[];
+}
+
+/**
+ * In-memory stand-in for the shopping-list endpoints. Suggestions are served per
+ * week from `weeks` and, like the server, leave out names already on the list.
+ */
+export async function mockShoppingList(
+  page: Page,
+  seeds: FakeShoppingItem[] = [],
+  weeks: Record<string, FakeWeek> = {},
+): Promise<ShoppingState> {
+  const state: ShoppingState = { items: [...seeds], suggestionWeeks: [] };
   let nextId = Math.max(0, ...seeds.map((i) => i.id)) + 1;
 
   await page.route(new RegExp(`${API}/api/groups/${GROUP_ID}/shopping-list(\\?.*)?$`), async (route) => {
@@ -47,12 +66,18 @@ export async function mockShoppingList(page: Page, seeds: FakeShoppingItem[] = [
     return route.fulfill({ status: 405, body: '' });
   });
 
-  await page.route(`${API}/api/groups/${GROUP_ID}/shopping-list/move-to-stock`, async (route) => {
-    const { location } = route.request().postDataJSON() as { location: string };
-    state.moves.push(location);
-    const moved = state.items.filter((i) => i.status === 'kjopt').length;
-    state.items = state.items.filter((i) => i.status !== 'kjopt');
-    return route.fulfill({ json: { moved } });
+  await page.route(new RegExp(`${API}/api/groups/${GROUP_ID}/shopping-list/suggestions\\?`), async (route) => {
+    const weekStart = new URL(route.request().url()).searchParams.get('weekStart') ?? '';
+    state.suggestionWeeks.push(weekStart);
+    const week = weeks[weekStart] ?? { suggestions: [] };
+    const onList = new Set(state.items.map((i) => i.name.toLowerCase()));
+    return route.fulfill({
+      json: {
+        weekStart,
+        suggestions: week.suggestions.filter((s) => !onList.has(s.normalizedName)),
+        withoutIngredients: week.withoutIngredients ?? [],
+      },
+    });
   });
 
   await page.route(new RegExp(`${API}/api/groups/${GROUP_ID}/shopping-list/(\\d+)$`), async (route) => {

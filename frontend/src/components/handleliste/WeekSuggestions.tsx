@@ -58,6 +58,8 @@ export function WeekSuggestions({ groupId, token, reloadKey, onAdded, onError }:
   const [busy, setBusy] = useState(false);
   // Hidden for this visit only (R6); keyed by normalised name, so a hidden item stays hidden in every week.
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // Weeks where something was added this visit: an empty list there means "all handled", not "nothing planned".
+  const [handledWeeks, setHandledWeeks] = useState<Set<string>>(new Set());
 
   const weekStart = formatDate(monday);
 
@@ -96,6 +98,7 @@ export function WeekSuggestions({ groupId, token, reloadKey, onAdded, onError }:
       // What was added is on the list now, so the server leaves it out of the next answer.
       const added = new Set(suggestions.map((s) => s.normalizedName));
       setData((prev) => prev && { ...prev, suggestions: prev.suggestions.filter((s) => !added.has(s.normalizedName)) });
+      setHandledWeeks((prev) => new Set(prev).add(weekStart));
       onAdded();
     } catch (e: unknown) {
       onError(e instanceof Error ? e.message : "Kunne ikke legge til på handlelisten");
@@ -144,7 +147,7 @@ export function WeekSuggestions({ groupId, token, reloadKey, onAdded, onError }:
         <p className="text-gray-500 text-sm">Laster …</p>
       ) : visible.length === 0 ? (
         <p className="text-gray-500 text-sm" data-testid="suggestions-empty">
-          {data && data.suggestions.length > 0
+          {(data && data.suggestions.length > 0) || handledWeeks.has(weekStart)
             ? "Ingen flere forslag denne uka."
             : "Ingen ingredienser å foreslå. Planlegg middager med oppskrifter, så dukker de opp her."}
         </p>
