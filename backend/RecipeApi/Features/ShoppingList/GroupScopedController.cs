@@ -2,10 +2,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecipeApi.Infrastructure;
 
-namespace RecipeApi.Features.Stock;
+namespace RecipeApi.Features.ShoppingList;
 
 /// <summary>
-/// Shared plumbing for the stock and shopping-list controllers, which all live under
+/// Shared plumbing for group-scoped controllers (the shopping list), which live under
 /// <c>api/groups/{groupId}/…</c> and are open to group members only.
 /// </summary>
 public abstract class GroupScopedController : ControllerBase

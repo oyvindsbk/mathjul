@@ -1,6 +1,6 @@
 using RecipeApi.Features.Recipes;
 
-namespace RecipeApi.Features.Stock;
+namespace RecipeApi.Features.ShoppingList;
 
 /// <summary>
 /// One planned meal. <see cref="Ingredients"/> covers the recipe and its side dishes,
@@ -49,7 +49,7 @@ public static class WeekIngredients
 
             foreach (var ingredient in meal.Ingredients)
             {
-                var normalized = IngredientMatcher.Normalize(ingredient.Name);
+                var normalized = IngredientNames.Normalize(ingredient.Name);
                 if (normalized.Length == 0 || namesOnList.Contains(normalized)) continue;
 
                 if (!byName.TryGetValue(normalized, out var acc))
@@ -76,7 +76,7 @@ public static class WeekIngredients
 
         public void Add(StructuredIngredient ingredient, string mealTitle)
         {
-            _amounts.Add((StockFields.CleanUnit(ingredient.Unit), ingredient.Quantity));
+            _amounts.Add((ShoppingListFields.CleanUnit(ingredient.Unit), ingredient.Quantity));
             if (!_recipes.Contains(mealTitle)) _recipes.Add(mealTitle);
         }
 
@@ -86,11 +86,11 @@ public static class WeekIngredients
             NormalizedName = NormalizedName,
             // Amounts are only added together when the unit is the same; otherwise each unit keeps its own line.
             Quantities = _amounts
-                .GroupBy(a => StockFields.UnitKey(a.Unit))
+                .GroupBy(a => ShoppingListFields.UnitKey(a.Unit))
                 .Select(g => new SuggestionQuantityDto
                 {
                     Unit = g.First().Unit,
-                    Quantity = g.Aggregate((decimal?)null, (sum, a) => StockFields.AddQuantities(sum, a.Quantity)),
+                    Quantity = g.Aggregate((decimal?)null, (sum, a) => ShoppingListFields.AddQuantities(sum, a.Quantity)),
                 })
                 .ToList(),
             Recipes = _recipes,

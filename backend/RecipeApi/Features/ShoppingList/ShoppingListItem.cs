@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using RecipeApi.Features.Groups;
 
-namespace RecipeApi.Features.Stock;
+namespace RecipeApi.Features.ShoppingList;
 
 public static class ShoppingListSources
 {
@@ -42,7 +42,7 @@ public class ShoppingListItem
     [StringLength(100)]
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Set server-side; used to merge duplicates. See <see cref="StockItem.NormalizedName"/>.</summary>
+    /// <summary>Set server-side with <see cref="IngredientNames.Normalize"/>; used to merge duplicates and to leave list items out of the suggestions.</summary>
     [Required]
     [StringLength(100)]
     public string NormalizedName { get; set; } = string.Empty;

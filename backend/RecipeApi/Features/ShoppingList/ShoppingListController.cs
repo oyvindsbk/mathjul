@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecipeApi.Infrastructure;
 
-namespace RecipeApi.Features.Stock;
+namespace RecipeApi.Features.ShoppingList;
 
 [ApiController]
 [Route("api/groups/{groupId:int}/shopping-list")]
@@ -95,10 +95,10 @@ public class ShoppingListController : GroupScopedController
         // Validate everything first so a bad row never leaves the list half-updated.
         foreach (var item in request.Items)
         {
-            var error = StockFields.Validate(item.Name, item.Quantity, item.Unit);
+            var error = ShoppingListFields.Validate(item.Name, item.Quantity, item.Unit);
             if (error != null) return BadRequest(new { error });
-            if (item.Note?.Length > StockFields.MaxNoteLength)
-                return BadRequest(new { error = $"Notat kan ha maks {StockFields.MaxNoteLength} tegn" });
+            if (item.Note?.Length > ShoppingListFields.MaxNoteLength)
+                return BadRequest(new { error = $"Notat kan ha maks {ShoppingListFields.MaxNoteLength} tegn" });
             if (item.Source != null && !ShoppingListSources.IsValid(item.Source))
                 return BadRequest(new { error = $"Ugyldig kilde. Velg en av: {string.Join(", ", ShoppingListSources.All)}" });
         }
@@ -116,9 +116,9 @@ public class ShoppingListController : GroupScopedController
             {
                 GroupId = groupId,
                 Name = name,
-                NormalizedName = IngredientMatcher.Normalize(name),
+                NormalizedName = IngredientNames.Normalize(name),
                 Quantity = requested.Quantity,
-                Unit = StockFields.CleanUnit(requested.Unit),
+                Unit = ShoppingListFields.CleanUnit(requested.Unit),
                 Note = string.IsNullOrWhiteSpace(requested.Note) ? null : requested.Note.Trim(),
                 Source = requested.Source ?? ShoppingListSources.Manual,
                 Status = ShoppingListStatuses.Open,
@@ -149,21 +149,21 @@ public class ShoppingListController : GroupScopedController
 
         if (request.Name != null || request.Quantity != null || request.Unit != null)
         {
-            var error = StockFields.Validate(request.Name ?? item.Name, request.Quantity ?? item.Quantity, request.Unit ?? item.Unit);
+            var error = ShoppingListFields.Validate(request.Name ?? item.Name, request.Quantity ?? item.Quantity, request.Unit ?? item.Unit);
             if (error != null) return BadRequest(new { error });
         }
-        if (request.Note?.Length > StockFields.MaxNoteLength)
-            return BadRequest(new { error = $"Notat kan ha maks {StockFields.MaxNoteLength} tegn" });
+        if (request.Note?.Length > ShoppingListFields.MaxNoteLength)
+            return BadRequest(new { error = $"Notat kan ha maks {ShoppingListFields.MaxNoteLength} tegn" });
         if (request.Status != null && !ShoppingListStatuses.IsValid(request.Status))
             return BadRequest(new { error = $"Ugyldig status. Velg en av: {string.Join(", ", ShoppingListStatuses.All)}" });
 
         if (request.Name != null)
         {
             item.Name = request.Name.Trim();
-            item.NormalizedName = IngredientMatcher.Normalize(item.Name);
+            item.NormalizedName = IngredientNames.Normalize(item.Name);
         }
         if (request.Quantity != null) item.Quantity = request.Quantity;
-        if (request.Unit != null) item.Unit = StockFields.CleanUnit(request.Unit);
+        if (request.Unit != null) item.Unit = ShoppingListFields.CleanUnit(request.Unit);
         if (request.Note != null) item.Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
 
         if (request.Status != null && request.Status != item.Status)
@@ -214,52 +214,6 @@ public class ShoppingListController : GroupScopedController
 
         return Ok(new { removed = bought.Count });
     }
-
-    // POST /api/groups/{groupId}/shopping-list/move-to-stock
-    [HttpPost("move-to-stock")]
-    public async Task<IActionResult> MoveBoughtToStock(int groupId, [FromBody] MoveToStockRequest request)
-    {
-        var email = GetCallerEmail();
-        if (email == null) return Unauthorized();
-        if (!await IsGroupMemberAsync(groupId, email)) return NotMember();
-
-        if (!StockLocations.IsValid(request.Location))
-            return BadRequest(new { error = $"Ugyldig plassering. Velg en av: {string.Join(", ", StockLocations.All)}" });
-
-        var bought = await Db.ShoppingListItems
-            .Where(i => i.GroupId == groupId && i.Status == ShoppingListStatuses.Bought)
-            .ToListAsync();
-        if (bought.Count == 0) return Ok(new { moved = 0 });
-
-        var stockAtLocation = await Db.StockItems
-            .Where(s => s.GroupId == groupId && s.Location == request.Location)
-            .ToListAsync();
-
-        var now = DateTime.UtcNow;
-        foreach (var item in bought)
-        {
-            var incoming = new StockItem
-            {
-                GroupId = groupId,
-                Name = item.Name,
-                NormalizedName = item.NormalizedName,
-                Quantity = item.Quantity,
-                Unit = item.Unit,
-                Location = request.Location,
-                UpdatedByEmail = email,
-                CreatedAt = now,
-                UpdatedAt = now,
-            };
-
-            var target = ItemMerger.MergeIntoStock(stockAtLocation, incoming);
-            if (ReferenceEquals(target, incoming)) Db.StockItems.Add(incoming);
-        }
-
-        Db.ShoppingListItems.RemoveRange(bought);
-        await Db.SaveChangesAsync();
-
-        return Ok(new { moved = bought.Count });
-    }
 }
 
 public class ShoppingListItemDto
@@ -287,16 +241,16 @@ public class ShoppingListItemDto
 public class ShoppingListItemRequest
 {
     [Required]
-    [StringLength(StockFields.MaxNameLength)]
+    [StringLength(ShoppingListFields.MaxNameLength)]
     public string Name { get; set; } = string.Empty;
 
-    [Range(0, (double)StockFields.MaxQuantity)]
+    [Range(0, (double)ShoppingListFields.MaxQuantity)]
     public decimal? Quantity { get; set; }
 
-    [StringLength(StockFields.MaxUnitLength)]
+    [StringLength(ShoppingListFields.MaxUnitLength)]
     public string? Unit { get; set; }
 
-    [StringLength(StockFields.MaxNoteLength)]
+    [StringLength(ShoppingListFields.MaxNoteLength)]
     public string? Note { get; set; }
 
     /// <summary>"manuell" (default) or "ukeplan".</summary>
@@ -315,23 +269,17 @@ public class AddShoppingListItemsRequest
 /// </summary>
 public class UpdateShoppingListItemRequest
 {
-    [StringLength(StockFields.MaxNameLength)]
+    [StringLength(ShoppingListFields.MaxNameLength)]
     public string? Name { get; set; }
 
-    [Range(0, (double)StockFields.MaxQuantity)]
+    [Range(0, (double)ShoppingListFields.MaxQuantity)]
     public decimal? Quantity { get; set; }
 
-    [StringLength(StockFields.MaxUnitLength)]
+    [StringLength(ShoppingListFields.MaxUnitLength)]
     public string? Unit { get; set; }
 
-    [StringLength(StockFields.MaxNoteLength)]
+    [StringLength(ShoppingListFields.MaxNoteLength)]
     public string? Note { get; set; }
 
     public string? Status { get; set; }
-}
-
-public class MoveToStockRequest
-{
-    [Required]
-    public string Location { get; set; } = string.Empty;
 }

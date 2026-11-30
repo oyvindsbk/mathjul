@@ -1,7 +1,7 @@
-namespace RecipeApi.Features.Stock;
+namespace RecipeApi.Features.ShoppingList;
 
 /// <summary>Cleaning and checks shared by every endpoint that accepts a name/quantity/unit.</summary>
-public static class StockFields
+public static class ShoppingListFields
 {
     public const int MaxNameLength = 100;
     public const int MaxUnitLength = 20;

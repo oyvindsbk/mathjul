@@ -6,13 +6,13 @@ using RecipeApi.Features.Auth;
 using RecipeApi.Features.Groups;
 using RecipeApi.Infrastructure;
 
-namespace RecipeApi.Tests.Stock;
+namespace RecipeApi.Tests.ShoppingList;
 
 /// <summary>
 /// In-memory database with two groups: <see cref="GroupId"/> (the member belongs to it) and
 /// <see cref="OtherGroupId"/> (the member does not). The outsider belongs to neither.
 /// </summary>
-public sealed class StockTestContext : IDisposable
+public sealed class GroupTestContext : IDisposable
 {
     public const string MemberEmail = "member@example.com";
     public const string OutsiderEmail = "outsider@example.com";
@@ -21,7 +21,7 @@ public sealed class StockTestContext : IDisposable
     public int GroupId { get; }
     public int OtherGroupId { get; }
 
-    public StockTestContext()
+    public GroupTestContext()
     {
         var options = new DbContextOptionsBuilder<RecipeDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())

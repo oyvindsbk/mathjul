@@ -2,10 +2,10 @@ using Microsoft.AspNetCore.Mvc;
 using RecipeApi.Features.Matkasse;
 using RecipeApi.Features.MealPlans;
 using RecipeApi.Features.Recipes;
-using RecipeApi.Features.Stock;
+using RecipeApi.Features.ShoppingList;
 using Xunit;
 
-namespace RecipeApi.Tests.Stock;
+namespace RecipeApi.Tests.ShoppingList;
 
 /// <summary>The suggestion rules (075 R4), without a database.</summary>
 public class WeekIngredientsTests
@@ -19,7 +19,7 @@ public class WeekIngredientsTests
         new(Monday.AddDays(day), title, true, ingredients);
 
     private static ShoppingSuggestionsDto Build(IReadOnlyList<WeekMeal> meals, params string[] onList) =>
-        WeekIngredients.Build(Monday, meals, onList.Select(IngredientMatcher.Normalize).ToHashSet());
+        WeekIngredients.Build(Monday, meals, onList.Select(IngredientNames.Normalize).ToHashSet());
 
     [Fact]
     public void MergesOnNormalisedName_AndListsEveryMealThatUsesIt()
@@ -107,12 +107,12 @@ public sealed class ShoppingSuggestionsEndpointTests : IDisposable
 {
     private static readonly DateOnly Monday = new(2026, 11, 30);
 
-    private readonly StockTestContext _ctx = new();
+    private readonly GroupTestContext _ctx = new();
 
     public void Dispose() => _ctx.Dispose();
 
-    private ShoppingListController Controller(string? email = StockTestContext.MemberEmail) =>
-        StockTestContext.WithCaller(new ShoppingListController(_ctx.Db), email);
+    private ShoppingListController Controller(string? email = GroupTestContext.MemberEmail) =>
+        GroupTestContext.WithCaller(new ShoppingListController(_ctx.Db), email);
 
     private Recipe AddRecipe(string title, params string[] ingredients)
     {
@@ -209,7 +209,7 @@ public sealed class ShoppingSuggestionsEndpointTests : IDisposable
     [Fact]
     public async Task NonMember_Is403()
     {
-        var result = await Controller(StockTestContext.OutsiderEmail).GetSuggestions(_ctx.GroupId, "2026-11-30");
+        var result = await Controller(GroupTestContext.OutsiderEmail).GetSuggestions(_ctx.GroupId, "2026-11-30");
 
         Assert.Equal(403, Assert.IsType<ObjectResult>(result.Result).StatusCode);
     }

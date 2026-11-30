@@ -1,23 +1,16 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using RecipeApi.Features.Stock;
+using RecipeApi.Features.ShoppingList;
 using Xunit;
 
-namespace RecipeApi.Tests.Stock;
+namespace RecipeApi.Tests.ShoppingList;
 
 public class ItemMergerTests
 {
     private static ShoppingListItem Open(string name, decimal? qty = null, string? unit = null, string? note = null) => new()
     {
-        Name = name, NormalizedName = IngredientMatcher.Normalize(name),
+        Name = name, NormalizedName = IngredientNames.Normalize(name),
         Quantity = qty, Unit = unit, Note = note, Status = ShoppingListStatuses.Open,
-    };
-
-    private static StockItem Stock(string name, decimal? qty = null, string? unit = null,
-        string location = StockLocations.Fridge, bool staple = false) => new()
-    {
-        Name = name, NormalizedName = IngredientMatcher.Normalize(name),
-        Quantity = qty, Unit = unit, Location = location, IsStaple = staple,
     };
 
     // ── Shopping list ──────────────────────────────────────────────────────
@@ -96,49 +89,16 @@ public class ItemMergerTests
         Assert.Equal("frittgående", withoutNote.Note);
     }
 
-    // ── Stock ──────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void Stock_SameNameUnitAndLocation_SumsQuantity()
-    {
-        var existing = Stock("Melk", 1, "l");
-
-        var target = ItemMerger.MergeIntoStock([existing], Stock("Melk", 2, "l"));
-
-        Assert.Same(existing, target);
-        Assert.Equal(3, existing.Quantity);
-    }
-
-    [Fact]
-    public void Stock_DifferentLocation_AddsSeparateRow()
-    {
-        var list = new List<StockItem> { Stock("Brød", 1, "stk", StockLocations.Pantry) };
-
-        ItemMerger.MergeIntoStock(list, Stock("Brød", 1, "stk", StockLocations.Freezer));
-
-        Assert.Equal(2, list.Count);
-    }
-
-    [Fact]
-    public void Stock_MatchingStaple_IsLeftUntouched()
-    {
-        var salt = Stock("Salt", location: StockLocations.Pantry, staple: true);
-
-        var target = ItemMerger.MergeIntoStock([salt], Stock("Salt", 500, "g", StockLocations.Pantry));
-
-        Assert.Same(salt, target);
-        Assert.Null(salt.Quantity);
-    }
 }
 
 public sealed class ShoppingListControllerTests : IDisposable
 {
-    private readonly StockTestContext _ctx = new();
+    private readonly GroupTestContext _ctx = new();
 
     public void Dispose() => _ctx.Dispose();
 
-    private ShoppingListController Controller(string? email = StockTestContext.MemberEmail) =>
-        StockTestContext.WithCaller(new ShoppingListController(_ctx.Db), email);
+    private ShoppingListController Controller(string? email = GroupTestContext.MemberEmail) =>
+        GroupTestContext.WithCaller(new ShoppingListController(_ctx.Db), email);
 
     private static ShoppingListItemRequest Req(string name, decimal? qty = null, string? unit = null,
         string? note = null, string? source = null) =>
@@ -151,7 +111,7 @@ public sealed class ShoppingListControllerTests : IDisposable
     {
         var item = new ShoppingListItem
         {
-            GroupId = groupId, Name = name, NormalizedName = IngredientMatcher.Normalize(name),
+            GroupId = groupId, Name = name, NormalizedName = IngredientNames.Normalize(name),
             Status = status, Quantity = qty, Unit = unit,
         };
         _ctx.Db.ShoppingListItems.Add(item);
@@ -175,7 +135,7 @@ public sealed class ShoppingListControllerTests : IDisposable
         Assert.Equal("Melk", melk.Name);
         Assert.Equal(ShoppingListSources.Manual, melk.Source);
         Assert.Equal(ShoppingListStatuses.Open, melk.Status);
-        Assert.Equal(StockTestContext.MemberEmail, melk.CreatedByEmail);
+        Assert.Equal(GroupTestContext.MemberEmail, melk.CreatedByEmail);
     }
 
     [Fact]
@@ -336,67 +296,20 @@ public sealed class ShoppingListControllerTests : IDisposable
         Assert.Single(_ctx.Db.ShoppingListItems);
     }
 
-    // ── Move to stock ──────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task MoveToStock_CreatesStockAndRemovesBoughtFromList()
-    {
-        Seed(_ctx.GroupId, "Melk", ShoppingListStatuses.Bought, 2, "l");
-        Seed(_ctx.GroupId, "Egg");
-
-        var result = await Controller().MoveBoughtToStock(_ctx.GroupId, new MoveToStockRequest { Location = StockLocations.Fridge });
-
-        Assert.IsType<OkObjectResult>(result);
-        var stock = await _ctx.Db.StockItems.SingleAsync();
-        Assert.Equal("Melk", stock.Name);
-        Assert.Equal(2, stock.Quantity);
-        Assert.Equal(StockLocations.Fridge, stock.Location);
-        Assert.Equal(_ctx.GroupId, stock.GroupId);
-        Assert.Equal("Egg", (await _ctx.Db.ShoppingListItems.SingleAsync()).Name);
-    }
-
-    [Fact]
-    public async Task MoveToStock_SumsIntoExistingStockItem()
-    {
-        _ctx.Db.StockItems.Add(new StockItem
-        {
-            GroupId = _ctx.GroupId, Name = "Melk", NormalizedName = "melk",
-            Quantity = 1, Unit = "l", Location = StockLocations.Fridge,
-        });
-        _ctx.Db.SaveChanges();
-        Seed(_ctx.GroupId, "Melk", ShoppingListStatuses.Bought, 2, "l");
-
-        await Controller().MoveBoughtToStock(_ctx.GroupId, new MoveToStockRequest { Location = StockLocations.Fridge });
-
-        Assert.Equal(3, (await _ctx.Db.StockItems.SingleAsync()).Quantity);
-    }
-
-    [Fact]
-    public async Task MoveToStock_InvalidLocation_ChangesNothing()
-    {
-        Seed(_ctx.GroupId, "Melk", ShoppingListStatuses.Bought);
-
-        var result = await Controller().MoveBoughtToStock(_ctx.GroupId, new MoveToStockRequest { Location = "garasjen" });
-
-        Assert.IsType<BadRequestObjectResult>(result);
-        Assert.Empty(_ctx.Db.StockItems);
-        Assert.Single(_ctx.Db.ShoppingListItems);
-    }
-
     // ── Access control ─────────────────────────────────────────────────────
 
     [Fact]
     public async Task NonMember_IsForbiddenOnEveryEndpoint()
     {
         var item = Seed(_ctx.GroupId, "Melk");
-        var outsider = Controller(StockTestContext.OutsiderEmail);
+        var outsider = Controller(GroupTestContext.OutsiderEmail);
 
         Assert.Equal(403, ((ObjectResult)(await outsider.GetShoppingList(_ctx.GroupId)).Result!).StatusCode);
         Assert.Equal(403, ((ObjectResult)(await outsider.AddItems(_ctx.GroupId, Add(Req("X")))).Result!).StatusCode);
         Assert.Equal(403, ((ObjectResult)(await outsider.UpdateItem(_ctx.GroupId, item.Id, new UpdateShoppingListItemRequest())).Result!).StatusCode);
         Assert.Equal(403, ((ObjectResult)await outsider.DeleteItem(_ctx.GroupId, item.Id)).StatusCode);
         Assert.Equal(403, ((ObjectResult)await outsider.ClearBought(_ctx.GroupId, ShoppingListStatuses.Bought)).StatusCode);
-        Assert.Equal(403, ((ObjectResult)await outsider.MoveBoughtToStock(_ctx.GroupId, new MoveToStockRequest { Location = StockLocations.Fridge })).StatusCode);
+        Assert.Equal(403, ((ObjectResult)(await outsider.GetSuggestions(_ctx.GroupId, "2026-11-30")).Result!).StatusCode);
         Assert.Single(_ctx.Db.ShoppingListItems);
     }
 }

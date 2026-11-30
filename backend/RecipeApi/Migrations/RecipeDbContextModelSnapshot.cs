@@ -789,7 +789,7 @@ namespace RecipeApi.Migrations
                     b.ToTable("RecipeSideDishes");
                 });
 
-            modelBuilder.Entity("RecipeApi.Features.Stock.ShoppingListItem", b =>
+            modelBuilder.Entity("RecipeApi.Features.ShoppingList.ShoppingListItem", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -847,63 +847,6 @@ namespace RecipeApi.Migrations
                     b.HasIndex("GroupId", "Status");
 
                     b.ToTable("ShoppingListItems");
-                });
-
-            modelBuilder.Entity("RecipeApi.Features.Stock.StockItem", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateOnly?>("BestBefore")
-                        .HasColumnType("date");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("GroupId")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("IsStaple")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Location")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<string>("NormalizedName")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<decimal?>("Quantity")
-                        .HasPrecision(10, 3)
-                        .HasColumnType("decimal(10,3)");
-
-                    b.Property<string>("Unit")
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("UpdatedByEmail")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GroupId", "NormalizedName");
-
-                    b.ToTable("StockItems");
                 });
 
             modelBuilder.Entity("RecipeApi.Features.FeaturePlanner.BugCard", b =>
@@ -1100,18 +1043,7 @@ namespace RecipeApi.Migrations
                     b.Navigation("SideDishRecipe");
                 });
 
-            modelBuilder.Entity("RecipeApi.Features.Stock.ShoppingListItem", b =>
-                {
-                    b.HasOne("RecipeApi.Features.Groups.Group", "Group")
-                        .WithMany()
-                        .HasForeignKey("GroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Group");
-                });
-
-            modelBuilder.Entity("RecipeApi.Features.Stock.StockItem", b =>
+            modelBuilder.Entity("RecipeApi.Features.ShoppingList.ShoppingListItem", b =>
                 {
                     b.HasOne("RecipeApi.Features.Groups.Group", "Group")
                         .WithMany()
