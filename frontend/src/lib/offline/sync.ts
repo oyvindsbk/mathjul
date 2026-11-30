@@ -101,6 +101,7 @@ async function runSync({ token, userId, force = false }: SyncOptions): Promise<S
     ensureCurrent();
 
     const { fetched, removed, failed } = await syncRecipes(manifest, token, ensureCurrent);
+    await syncLikes(token, ensureCurrent);
     const images = await syncImages(await listRecipes(), ensureCurrent);
 
     ensureCurrent();
@@ -168,7 +169,7 @@ async function syncRecipes(
   await runPool(toFetch, CONCURRENCY, async (entry) => {
     let recipe: Recipe | null;
     try {
-      recipe = await recipeService.getRecipeById(entry.id, token);
+      recipe = await recipeService.fetchRecipeById(entry.id, token);
     } catch {
       failed += 1;
       return;
@@ -185,6 +186,28 @@ async function syncRecipes(
   });
 
   return { fetched, removed: toRemove.length, failed };
+}
+
+/**
+ * Liking a recipe does not change its `updatedAt`, so the incremental sync
+ * would never refetch it. One call to the liked list keeps `isLikedByMe`
+ * current on the stored copies, which the offline favourites read (074 R1).
+ * Best effort: stale hearts are not worth failing the sync for.
+ */
+async function syncLikes(token: string, ensureCurrent: () => void): Promise<void> {
+  let liked: Set<number>;
+  try {
+    liked = new Set((await recipeService.fetchLikedRecipes(token)).map((r) => r.id));
+  } catch {
+    return;
+  }
+  ensureCurrent();
+  for (const recipe of await listRecipes()) {
+    const isLiked = liked.has(recipe.id);
+    if ((recipe.isLikedByMe === true) !== isLiked) {
+      await putRecipe({ ...recipe, isLikedByMe: isLiked });
+    }
+  }
 }
 
 // ── Images ─────────────────────────────────────────────────────────────────

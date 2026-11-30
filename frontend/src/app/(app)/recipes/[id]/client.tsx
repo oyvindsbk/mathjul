@@ -15,9 +15,7 @@ import { ShareRecipeModal } from "@/components/ShareRecipeModal";
 import { SourceImages } from "@/components/SourceImages";
 import { parseRecipeId, recipeHref } from "@/lib/recipe-url";
 import RecipeDetailLoading from "./loading";
-import { appConfig } from "@/lib/config";
-import { getRecipe as getOfflineRecipe, putRecipe as putOfflineRecipe } from "@/lib/offline/store";
-import { isNetworkError } from "@/lib/offline/network";
+import { isShowingStored, useShowingStored } from "@/lib/offline/fallback";
 
 export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
   const id = parseRecipeId(routeParam) ?? routeParam;
@@ -29,8 +27,9 @@ export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
   const [showMeta, setShowMeta] = useState(false);
   const [cookingMode, setCookingMode] = useState(false);
   const [sharing, setSharing] = useState(false);
-  // Showing the copy stored on the device because the API was unreachable (spec R11).
-  const [offline, setOffline] = useState(false);
+  // Showing the copy stored on the device because the API was unreachable (072 R11).
+  // The service answers from the store; this page only adapts its UI (074 R10).
+  const offline = useShowingStored();
 
   // Called once here and shared with matlagingsmodus, so ticking a step in
   // either surface is reflected in the other.
@@ -69,30 +68,17 @@ export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
           setRecipe(null);
         } else {
           setRecipe(data);
-          setOffline(false);
-          // Write-through (spec R5): keeps the offline copy fresh between syncs.
-          if (!appConfig.mocking.enabled) {
-            putOfflineRecipe(data).catch(() => {});
-          }
           // A cake opens on the tin it was authored for, which is the one and
           // only default. Seeded from the stored volume rather than recomputed
           // from PAN_PRESETS, since the two can disagree by a rounding error
           // and drift every ingredient amount on the very first render.
           setDesiredServings(data.servings ?? 0);
-          if (routeParam === String(data.id)) {
+          // Not offline: the slug URL is a client navigation, whose RSC payload cannot load.
+          if (routeParam === String(data.id) && !isShowingStored()) {
             router.replace(recipeHref(data.id, data.title));
           }
         }
       } catch (err) {
-        const stored = isNetworkError(err) && !appConfig.mocking.enabled
-          ? await getOfflineRecipe(Number(id)).catch(() => undefined)
-          : undefined;
-        if (stored) {
-          setRecipe(stored);
-          setDesiredServings(stored.servings ?? 0);
-          setOffline(true);
-          return;
-        }
         console.error('Error fetching recipe:', err);
         setError(err instanceof Error ? err.message : 'Kunne ikke hente oppskriften');
       } finally {

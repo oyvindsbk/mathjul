@@ -123,6 +123,12 @@ export async function putRecipe(recipe: Recipe): Promise<void> {
   await idbPut(RECIPES_STORE, recipe);
 }
 
+/** Updates the stored copy of recipe `id`, if there is one. */
+export async function patchRecipe(id: number, patch: Partial<Recipe>): Promise<void> {
+  const recipe = await getRecipe(id);
+  if (recipe) await putRecipe({ ...recipe, ...patch });
+}
+
 export async function deleteRecipes(ids: number[]): Promise<void> {
   if (!isIndexedDbAvailable()) return;
   await idbDeleteMany(RECIPES_STORE, ids);

@@ -32,6 +32,7 @@ A failed background sync is also invisible. The profile shows only errors from i
   | `getRecipeIds` | Stored ids |
   | `getRecipeById` | Stored copy (moved here from `RecipeDetailClient`, same behaviour) |
 
+- **R1a** Liking a recipe does not change its `updatedAt`, so the incremental sync would leave `isLikedByMe` stale on stored copies. Each sync therefore also fetches the liked list and updates `isLikedByMe` on the stored recipes (best effort), and the heart button updates the stored copy after a successful like or unlike.
 - **R2** Server errors (4xx/5xx) are not network errors. They keep today's behaviour, so a stored copy never hides a real problem such as an expired login.
 - **R3** Every fallback answer marks the app as showing stored data (see R10).
 
