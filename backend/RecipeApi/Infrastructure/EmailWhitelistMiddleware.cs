@@ -58,7 +58,8 @@ public class EmailWhitelistMiddleware
             path.StartsWith("/api/public/") ||   // Deliberately public APIs (Heftymesterskapet reads). Trailing slash keeps the prefix tight.
             path.StartsWith("/api/heftymesterskapet/") ||  // Authorized by its own editor list, not approved-users -- see below.
             path == "/api/auth/google-token" ||  // Google OAuth callback
-            path == "/api/auth/dev-token")        // Dev fake login
+            path == "/api/auth/dev-token" ||      // Dev fake login
+            path == "/api/oda/callback")          // Oda login redirect (076); trusts only its one-time state
         {
             await _next(context);
             return;

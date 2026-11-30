@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.41.2.15936",
-      "templateHash": "16825338495859243717"
+      "templateHash": "11225558388698606551"
     }
   },
   "parameters": {
@@ -482,7 +482,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.41.2.15936",
-              "templateHash": "16605184243522661728"
+              "templateHash": "660510614542259500"
             }
           },
           "parameters": {
@@ -659,7 +659,7 @@
                           "failureThreshold": 18
                         }
                       ],
-                      "env": "[flatten(createArray(createArray(createObject('name', 'ASPNETCORE_ENVIRONMENT', 'value', 'Production'), createObject('name', 'ASPNETCORE_URLS', 'value', 'http://+:8080'), createObject('name', 'KeyVault__VaultUri', 'value', reference(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), '2023-07-01').vaultUri)), variables('corsEnv'), if(not(empty(parameters('publicBaseUrl'))), createArray(createObject('name', 'Sharing__PublicBaseUrl', 'value', parameters('publicBaseUrl'))), createArray()), createArray(createObject('name', 'Jwt__Issuer', 'value', 'RecipeApi'), createObject('name', 'Jwt__Audience', 'value', 'RecipeFrontend'), createObject('name', 'BlobStorage__AccountName', 'value', parameters('blobStorageAccountName')), createObject('name', 'BlobStorage__ContainerName', 'value', 'recipe-images'))))]"
+                      "env": "[flatten(createArray(createArray(createObject('name', 'ASPNETCORE_ENVIRONMENT', 'value', 'Production'), createObject('name', 'ASPNETCORE_URLS', 'value', 'http://+:8080'), createObject('name', 'KeyVault__VaultUri', 'value', reference(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), '2023-07-01').vaultUri)), variables('corsEnv'), if(not(empty(parameters('publicBaseUrl'))), createArray(createObject('name', 'Sharing__PublicBaseUrl', 'value', parameters('publicBaseUrl'))), createArray()), createArray(createObject('name', 'Jwt__Issuer', 'value', 'RecipeApi'), createObject('name', 'Jwt__Audience', 'value', 'RecipeFrontend'), createObject('name', 'BlobStorage__AccountName', 'value', parameters('blobStorageAccountName')), createObject('name', 'BlobStorage__ContainerName', 'value', 'recipe-images'), createObject('name', 'Oda__CallbackUrl', 'value', format('https://{0}.{1}/api/oda/callback', parameters('containerAppName'), reference(resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('containerAppName'))), '2023-05-01').defaultDomain)))))]"
                     }
                   ],
                   "scale": {

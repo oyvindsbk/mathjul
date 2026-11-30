@@ -18,30 +18,36 @@ export interface FakeSuggestion {
   recipes: string[];
 }
 
-export interface FakeWeek {
-  suggestions: FakeSuggestion[];
-  withoutIngredients?: { date: string; title: string }[];
+/** A planned meal and its ingredients (none for matkasse and custom entries). */
+export interface FakeMeal {
+  mealPlanId: number;
+  date: string;
+  title: string;
+  ingredients: FakeSuggestion[];
 }
 
 export interface ShoppingState {
   items: FakeShoppingItem[];
-  /** `weekStart` of every suggestions request, in call order. */
-  suggestionWeeks: string[];
+  /** `from` of every upcoming-meals request, in call order. */
+  mealsFrom: string[];
+  /** The meal ids of every ingredients request, in call order. */
+  ingredientRequests: number[][];
 }
 
 /**
- * In-memory stand-in for the shopping-list endpoints. Suggestions are served per
- * week from `weeks` and, like the server, leave out names already on the list.
+ * In-memory stand-in for the shopping-list endpoints. The picked meals' ingredients
+ * are merged and, like the server, leave out names already on the list.
  */
 export async function mockShoppingList(
   page: Page,
   seeds: FakeShoppingItem[] = [],
-  weeks: Record<string, FakeWeek> = {},
+  meals: FakeMeal[] = [],
 ): Promise<ShoppingState> {
-  const state: ShoppingState = { items: [...seeds], suggestionWeeks: [] };
+  const state: ShoppingState = { items: [...seeds], mealsFrom: [], ingredientRequests: [] };
   let nextId = Math.max(0, ...seeds.map((i) => i.id)) + 1;
+  const list = `${API}/api/groups/${GROUP_ID}/shopping-list`;
 
-  await page.route(new RegExp(`${API}/api/groups/${GROUP_ID}/shopping-list(\\?.*)?$`), async (route) => {
+  await page.route(new RegExp(`${list}(\\?.*)?$`), async (route) => {
     const request = route.request();
     if (request.method() === 'GET') return route.fulfill({ json: state.items });
     if (request.method() === 'POST') {
@@ -59,28 +65,43 @@ export async function mockShoppingList(
       return route.fulfill({ json: created });
     }
     if (request.method() === 'DELETE') {
-      const removed = state.items.filter((i) => i.status === 'kjopt').length;
-      state.items = state.items.filter((i) => i.status !== 'kjopt');
+      const status = new URL(request.url()).searchParams.get('status') ?? 'kjopt';
+      const removed = state.items.filter((i) => i.status === status).length;
+      state.items = state.items.filter((i) => i.status !== status);
       return route.fulfill({ json: { removed } });
     }
     return route.fulfill({ status: 405, body: '' });
   });
 
-  await page.route(new RegExp(`${API}/api/groups/${GROUP_ID}/shopping-list/suggestions\\?`), async (route) => {
-    const weekStart = new URL(route.request().url()).searchParams.get('weekStart') ?? '';
-    state.suggestionWeeks.push(weekStart);
-    const week = weeks[weekStart] ?? { suggestions: [] };
-    const onList = new Set(state.items.map((i) => i.name.toLowerCase()));
+  await page.route((url) => url.href.startsWith(`${list}/meals?`), async (route) => {
+    state.mealsFrom.push(new URL(route.request().url()).searchParams.get('from') ?? '');
     return route.fulfill({
-      json: {
-        weekStart,
-        suggestions: week.suggestions.filter((s) => !onList.has(s.normalizedName)),
-        withoutIngredients: week.withoutIngredients ?? [],
-      },
+      json: meals.map((m) => ({
+        mealPlanId: m.mealPlanId, date: m.date, title: m.title, hasIngredients: m.ingredients.length > 0,
+      })),
     });
   });
 
-  await page.route(new RegExp(`${API}/api/groups/${GROUP_ID}/shopping-list/(\\d+)$`), async (route) => {
+  await page.route((url) => url.href.startsWith(`${list}/ingredients?`), async (route) => {
+    const ids = (new URL(route.request().url()).searchParams.get('mealPlanIds') ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map(Number);
+    state.ingredientRequests.push(ids);
+    const onList = new Set(state.items.map((i) => i.name.toLowerCase()));
+    const merged = new Map<string, FakeSuggestion>();
+    for (const meal of meals.filter((m) => ids.includes(m.mealPlanId))) {
+      for (const s of meal.ingredients) {
+        if (onList.has(s.normalizedName)) continue;
+        const existing = merged.get(s.normalizedName);
+        if (existing) existing.recipes = [...new Set([...existing.recipes, ...s.recipes])];
+        else merged.set(s.normalizedName, { ...s, recipes: [...s.recipes] });
+      }
+    }
+    return route.fulfill({ json: [...merged.values()] });
+  });
+
+  await page.route(new RegExp(`${list}/(\\d+)$`), async (route) => {
     const request = route.request();
     const id = Number(/\/shopping-list\/(\d+)$/.exec(request.url())![1]);
     const item = state.items.find((i) => i.id === id);

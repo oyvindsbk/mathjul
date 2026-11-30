@@ -12,6 +12,8 @@ interface Props {
   /** Called after this list changed, so the suggestions can drop what is now on it. */
   onChanged: () => void;
   onError: (message: string) => void;
+  /** Shown above the open items, e.g. "Legg i Oda-handlekurven" (076). */
+  openActions?: React.ReactNode;
 }
 
 function parseQuantity(text: string): number | null {
@@ -22,7 +24,7 @@ function parseQuantity(text: string): number | null {
 }
 
 /** The group's shopping list: add, tick as bought, delete, clear bought (075 R3). */
-export function ShoppingList({ groupId, token, reloadKey, onChanged, onError }: Props) {
+export function ShoppingList({ groupId, token, reloadKey, onChanged, onError, openActions }: Props) {
   const [items, setItems] = useState<ShoppingListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
@@ -96,23 +98,25 @@ export function ShoppingList({ groupId, token, reloadKey, onChanged, onError }: 
     }, "Kunne ikke slette varen");
   }
 
-  async function clearBought() {
+  async function clear(status: "kjopt" | "i-kurv") {
     await run(async () => {
-      await shoppingListService.clearBought(groupId, token);
+      await shoppingListService.clearStatus(groupId, status, token);
       await load();
-    }, "Kunne ikke tømme kjøpte varer");
+    }, "Kunne ikke tømme listen");
   }
 
   if (loading) return <p className="text-gray-500 text-sm">Laster …</p>;
 
   const open = items.filter((i) => i.status === "aapen");
   const bought = items.filter((i) => i.status === "kjopt");
+  const inCart = items.filter((i) => i.status === "i-kurv");
 
   const inputClass =
     "border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500";
 
   function renderRow(item: ShoppingListItem) {
-    const done = item.status === "kjopt";
+    // Ticking an open item marks it bought; unticking a bought or in-cart item reopens it.
+    const done = item.status !== "aapen";
     const amount = formatAmount(item.quantity, item.unit);
     return (
       <li key={item.id} data-testid="shopping-item" className="flex items-center gap-3 px-4 py-3">
@@ -121,7 +125,7 @@ export function ShoppingList({ groupId, token, reloadKey, onChanged, onError }: 
           checked={done}
           disabled={busy}
           onChange={() => toggle(item)}
-          aria-label={`${done ? "Angre kjøpt" : "Kjøpt"}: ${item.name}`}
+          aria-label={`${item.status === "i-kurv" ? "Tilbake til listen" : done ? "Angre kjøpt" : "Kjøpt"}: ${item.name}`}
           className="h-5 w-5"
         />
         <div className="flex-1 min-w-0">
@@ -184,8 +188,27 @@ export function ShoppingList({ groupId, token, reloadKey, onChanged, onError }: 
 
       {open.length > 0 && (
         <section className="mb-6" data-testid="shopping-open">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 mb-2">Skal kjøpes</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Skal kjøpes</h2>
+            {openActions}
+          </div>
           <ul className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">{open.map(renderRow)}</ul>
+        </section>
+      )}
+
+      {inCart.length > 0 && (
+        <section className="mb-6" data-testid="shopping-in-cart">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 mb-2">I Oda-handlekurven</h2>
+          <ul className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100 mb-3">
+            {inCart.map(renderRow)}
+          </ul>
+          <button
+            onClick={() => clear("i-kurv")}
+            disabled={busy}
+            className="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            Tøm handlekurv-listen
+          </button>
         </section>
       )}
 
@@ -196,7 +219,7 @@ export function ShoppingList({ groupId, token, reloadKey, onChanged, onError }: 
             {bought.map(renderRow)}
           </ul>
           <button
-            onClick={clearBought}
+            onClick={() => clear("kjopt")}
             disabled={busy}
             className="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >

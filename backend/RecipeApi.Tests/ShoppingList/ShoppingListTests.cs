@@ -205,7 +205,7 @@ public sealed class ShoppingListControllerTests : IDisposable
     [Fact]
     public async Task Get_InvalidStatus_IsBadRequest()
     {
-        var result = await Controller().GetShoppingList(_ctx.GroupId, "i-kurv");
+        var result = await Controller().GetShoppingList(_ctx.GroupId, "bestilt");
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
@@ -243,7 +243,7 @@ public sealed class ShoppingListControllerTests : IDisposable
     {
         var item = Seed(_ctx.GroupId, "Melk");
 
-        var result = await Controller().UpdateItem(_ctx.GroupId, item.Id, new UpdateShoppingListItemRequest { Status = "i-kurv" });
+        var result = await Controller().UpdateItem(_ctx.GroupId, item.Id, new UpdateShoppingListItemRequest { Status = "bestilt" });
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
@@ -309,7 +309,7 @@ public sealed class ShoppingListControllerTests : IDisposable
         Assert.Equal(403, ((ObjectResult)(await outsider.UpdateItem(_ctx.GroupId, item.Id, new UpdateShoppingListItemRequest())).Result!).StatusCode);
         Assert.Equal(403, ((ObjectResult)await outsider.DeleteItem(_ctx.GroupId, item.Id)).StatusCode);
         Assert.Equal(403, ((ObjectResult)await outsider.ClearBought(_ctx.GroupId, ShoppingListStatuses.Bought)).StatusCode);
-        Assert.Equal(403, ((ObjectResult)(await outsider.GetSuggestions(_ctx.GroupId, "2026-11-30")).Result!).StatusCode);
+        Assert.Equal(403, ((ObjectResult)(await outsider.GetUpcomingMeals(_ctx.GroupId, "2026-11-30")).Result!).StatusCode);
         Assert.Single(_ctx.Db.ShoppingListItems);
     }
 }

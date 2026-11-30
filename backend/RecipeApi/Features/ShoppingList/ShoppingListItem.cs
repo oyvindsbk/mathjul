@@ -14,15 +14,21 @@ public static class ShoppingListSources
 }
 
 /// <summary>
-/// Kept as a string rather than a bool so a later Oda hand-off can add a state
-/// (e.g. "i-kurv") without migrating existing rows.
+/// Kept as a string rather than a bool so states can be added without migrating
+/// existing rows, as "i-kurv" was for the Oda cart (076).
 /// </summary>
 public static class ShoppingListStatuses
 {
     public const string Open = "aapen";
     public const string Bought = "kjopt";
 
-    public static readonly IReadOnlyList<string> All = [Open, Bought];
+    /// <summary>Sent to the group's Oda cart (076 R10): not bought yet, but not to be sent again.</summary>
+    public const string InCart = "i-kurv";
+
+    public static readonly IReadOnlyList<string> All = [Open, Bought, InCart];
+
+    /// <summary>Statuses "Tøm" may clear in bulk; never the open list.</summary>
+    public static readonly IReadOnlyList<string> Clearable = [Bought, InCart];
 
     public static bool IsValid(string? value) => value != null && All.Contains(value);
 }

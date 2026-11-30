@@ -7,6 +7,7 @@ using RecipeApi.Features.Groups;
 using RecipeApi.Features.Matkasse;
 using RecipeApi.Features.MealPlans;
 using RecipeApi.Features.HeftyMesterskapet;
+using RecipeApi.Features.Oda;
 using RecipeApi.Features.Recipes;
 using RecipeApi.Features.ShoppingList;
 
@@ -30,6 +31,9 @@ public class RecipeDbContext : DbContext
     public DbSet<MealPlan> MealPlans { get; set; }
     public DbSet<MatkasseRecipe> MatkasseRecipes { get; set; }
     public DbSet<ShoppingListItem> ShoppingListItems { get; set; }
+    public DbSet<OdaConnection> OdaConnections { get; set; }
+    public DbSet<OdaClientRegistration> OdaClientRegistrations { get; set; }
+    public DbSet<OdaProductChoice> OdaProductChoices { get; set; }
     public DbSet<FeatureColumn> FeatureColumns { get; set; }
     public DbSet<FeatureCard> FeatureCards { get; set; }
     public DbSet<HeftyMesterskapetCompetition> HeftyMesterskapetCompetitions { get; set; }
@@ -322,6 +326,40 @@ public class RecipeDbContext : DbContext
                   .WithMany()
                   .HasForeignKey(e => e.GroupId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Oda connection (076): one per group, removed with the group.
+        modelBuilder.Entity<OdaConnection>(entity =>
+        {
+            entity.HasKey(e => e.GroupId);
+            entity.Property(e => e.GroupId).ValueGeneratedNever();
+            entity.Property(e => e.AccessTokenEncrypted).IsRequired().HasMaxLength(8000);
+            entity.Property(e => e.RefreshTokenEncrypted).IsRequired().HasMaxLength(8000);
+            entity.HasOne<Group>()
+                  .WithOne()
+                  .HasForeignKey<OdaConnection>(e => e.GroupId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OdaProductChoice>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.NormalizedName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ProductName).IsRequired().HasMaxLength(300);
+            entity.HasIndex(e => new { e.GroupId, e.NormalizedName }).IsUnique();
+            entity.HasOne<Group>()
+                  .WithMany()
+                  .HasForeignKey(e => e.GroupId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OdaClientRegistration>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.RedirectUri).IsRequired().HasMaxLength(500);
+            entity.Property(e => e.ClientId).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.ClientSecretEncrypted).HasMaxLength(2000);
+            entity.HasIndex(e => e.RedirectUri).IsUnique();
         });
 
         // Configure ShoppingListItem entity

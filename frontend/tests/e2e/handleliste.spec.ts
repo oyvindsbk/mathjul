@@ -1,8 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, GROUP_ID, mockGroups, mondayKey, seedAuth } from './helpers/api';
-import { mockShoppingList, type FakeShoppingItem, type FakeSuggestion } from './helpers/shopping-api';
+import { API, GROUP_ID, dateFromToday, mockGroups, seedAuth } from './helpers/api';
+import { mockShoppingList, type FakeMeal, type FakeShoppingItem, type FakeSuggestion } from './helpers/shopping-api';
+import { mockOda } from './helpers/oda-api';
 
-/** Handleliste in the planner, with suggestions from the week plan (spec 075). */
+/** Handleliste in the planner, with ingredients from picked planned meals (spec 075). */
 
 const LIST_URL = '/ukesplanlegger?view=handleliste';
 
@@ -24,6 +25,15 @@ const cream: FakeSuggestion = {
   recipes: ['Kyllinggryte'],
 };
 
+/** Upcoming meals: Taco today, Kyllinggryte tomorrow, a matkasse dinner without ingredients. */
+const MEALS: FakeMeal[] = [
+  { mealPlanId: 11, date: dateFromToday(0), title: 'Taco',
+    ingredients: [{ ...onion, recipes: ['Taco'] }, tortilla] },
+  { mealPlanId: 12, date: dateFromToday(1), title: 'Kyllinggryte',
+    ingredients: [{ ...onion, quantities: [{ quantity: 2, unit: 'stk' }], recipes: ['Kyllinggryte'] }, cream] },
+  { mealPlanId: 13, date: dateFromToday(2), title: 'HelloFresh: Pasta', ingredients: [] },
+];
+
 /** The group detail and an empty meal plan, so the planner itself loads without a backend. */
 async function mockPlanner(page: Page) {
   await page.route(`${API}/api/groups/${GROUP_ID}`, (route) =>
@@ -39,6 +49,8 @@ test.beforeEach(async ({ page }) => {
   await seedAuth(page);
   await mockGroups(page);
   await mockPlanner(page);
+  // The list asks for the Oda status; without Oda it must work exactly as before.
+  await mockOda(page);
 });
 
 test.describe('Handleliste i ukesplanleggeren', () => {
@@ -131,47 +143,76 @@ test.describe('Handleliste i ukesplanleggeren', () => {
   });
 });
 
-test.describe('Forslag fra ukeplanen', () => {
-  test('adds one suggestion, which then leaves the suggestions', async ({ page }) => {
-    const state = await mockShoppingList(page, [], { [mondayKey()]: { suggestions: [onion, tortilla] } });
+test.describe('Ingredienser fra planlagte måltider', () => {
+  test('lists upcoming meals without a week, and nothing until a meal is picked', async ({ page }) => {
+    const state = await mockShoppingList(page, [], MEALS);
     await page.goto(LIST_URL);
 
+    const meals = page.getByTestId('planned-meal');
+    await expect(meals).toHaveCount(3);
+    await expect(meals.nth(0)).toContainText('Taco');
+    await expect(meals.nth(2)).toContainText('uten ingrediensliste');
+    await expect(meals.nth(2).getByRole('checkbox')).toBeDisabled();
+    await expect(page.getByTestId('suggestion')).toHaveCount(0);
+    await expect(page.getByTestId('suggestions-prev-week')).toHaveCount(0);
+    // Asked from the user's own today (dev mode may run the effect twice).
+    expect(new Set(state.mealsFrom)).toEqual(new Set([dateFromToday(0)]));
+    expect(state.ingredientRequests).toEqual([]);
+  });
+
+  test('picking meals shows their merged ingredients, and adding one moves it to the list', async ({ page }) => {
+    const state = await mockShoppingList(page, [], MEALS);
+    await page.goto(LIST_URL);
+
+    await page.getByTestId('planned-meal').filter({ hasText: 'Taco' }).getByRole('checkbox').check();
     const suggestions = page.getByTestId('suggestion');
     await expect(suggestions).toHaveCount(2);
     // Sorted by name.
     await expect(suggestions.first()).toContainText('Løk');
-    await expect(suggestions.first()).toContainText('3 stk');
-    await expect(suggestions.first()).toContainText('Taco, Kyllinggryte');
+
+    await page.getByTestId('planned-meal').filter({ hasText: 'Kyllinggryte' }).getByRole('checkbox').check();
+    await expect(suggestions).toHaveCount(3);
+    await expect(suggestions.filter({ hasText: 'Løk' })).toContainText('Taco, Kyllinggryte');
 
     await page.getByRole('button', { name: 'Legg til Løk' }).click();
 
     const added = page.getByTestId('shopping-open').getByTestId('shopping-item').filter({ hasText: 'Løk' });
     await expect(added).toContainText('Fra ukeplanen');
-    await expect(added).toContainText('Taco, Kyllinggryte');
-    await expect(suggestions).toHaveCount(1);
-    await expect(suggestions).toContainText('Tortilla');
-    expect(state.items).toEqual([
-      expect.objectContaining({ name: 'Løk', quantity: 3, unit: 'stk', source: 'ukeplan', note: 'Taco, Kyllinggryte' }),
-    ]);
+    await expect(suggestions).toHaveCount(2);
+    expect(state.items).toEqual([expect.objectContaining({ name: 'Løk', source: 'ukeplan' })]);
+    expect(state.ingredientRequests).toContainEqual([11, 12]);
   });
 
-  test('"Legg til alle" adds every suggestion, one row per unit', async ({ page }) => {
-    const state = await mockShoppingList(page, [], { [mondayKey()]: { suggestions: [onion, cream] } });
+  test('unpicking a meal removes its ingredients', async ({ page }) => {
+    await mockShoppingList(page, [], MEALS);
     await page.goto(LIST_URL);
 
+    const taco = page.getByTestId('planned-meal').filter({ hasText: 'Taco' }).getByRole('checkbox');
+    await taco.check();
+    await expect(page.getByTestId('suggestion')).toHaveCount(2);
+    await taco.uncheck();
+    await expect(page.getByTestId('suggestion')).toHaveCount(0);
+  });
+
+  test('"Legg til alle" adds every ingredient, one row per unit', async ({ page }) => {
+    const state = await mockShoppingList(page, [], MEALS);
+    await page.goto(LIST_URL);
+
+    await page.getByTestId('planned-meal').filter({ hasText: 'Kyllinggryte' }).getByRole('checkbox').check();
+    await expect(page.getByTestId('suggestion')).toHaveCount(2);
     await page.getByTestId('suggestions-add-all').click();
 
-    await expect(page.getByTestId('suggestion')).toHaveCount(0);
-    await expect(page.getByTestId('suggestions-empty')).toHaveText('Ingen flere forslag denne uka.');
+    await expect(page.getByTestId('meal-ingredients-empty')).toHaveText('Alt fra de valgte måltidene er på listen.');
     expect(state.items.map((i) => `${i.name} ${i.quantity} ${i.unit}`).sort()).toEqual([
-      'Fløte 1 pk', 'Fløte 3 dl', 'Løk 3 stk',
+      'Fløte 1 pk', 'Fløte 3 dl', 'Løk 2 stk',
     ]);
   });
 
-  test('"Skjul" hides a suggestion without adding it', async ({ page }) => {
-    const state = await mockShoppingList(page, [], { [mondayKey()]: { suggestions: [onion, tortilla] } });
+  test('"Skjul" hides an ingredient without adding it', async ({ page }) => {
+    const state = await mockShoppingList(page, [], MEALS);
     await page.goto(LIST_URL);
 
+    await page.getByTestId('planned-meal').filter({ hasText: 'Taco' }).getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Skjul Tortilla' }).click();
 
     await expect(page.getByTestId('suggestion')).toHaveCount(1);
@@ -179,41 +220,20 @@ test.describe('Forslag fra ukeplanen', () => {
     expect(state.items).toEqual([]);
   });
 
-  test('what is already on the list is not suggested', async ({ page }) => {
-    await mockShoppingList(page, [{ ...bread, id: 9, name: 'Løk' }], { [mondayKey()]: { suggestions: [onion, tortilla] } });
+  test('what is already on the list is not offered', async ({ page }) => {
+    await mockShoppingList(page, [{ ...bread, id: 9, name: 'Løk' }], MEALS);
     await page.goto(LIST_URL);
+
+    await page.getByTestId('planned-meal').filter({ hasText: 'Taco' }).getByRole('checkbox').check();
 
     await expect(page.getByTestId('suggestion')).toHaveCount(1);
     await expect(page.getByTestId('suggestion')).toContainText('Tortilla');
   });
 
-  test('the arrows switch week', async ({ page }) => {
-    const state = await mockShoppingList(page, [], {
-      [mondayKey()]: { suggestions: [onion] },
-      [mondayKey(1)]: {
-        suggestions: [tortilla],
-        withoutIngredients: [{ date: mondayKey(1), title: 'HelloFresh: Pasta' }],
-      },
-    });
-    await page.goto(LIST_URL);
-    await expect(page.getByTestId('suggestion')).toContainText('Løk');
-    const thisWeek = await page.getByTestId('suggestions-week').textContent();
-
-    await page.getByTestId('suggestions-next-week').click();
-
-    await expect(page.getByTestId('suggestion')).toContainText('Tortilla');
-    await expect(page.getByTestId('suggestions-without-ingredients')).toContainText('HelloFresh: Pasta');
-    await expect(page.getByTestId('suggestions-week')).not.toHaveText(thisWeek ?? '');
-
-    await page.getByTestId('suggestions-prev-week').click();
-    await expect(page.getByTestId('suggestion')).toContainText('Løk');
-    expect(state.suggestionWeeks).toEqual(expect.arrayContaining([mondayKey(), mondayKey(1)]));
-  });
-
-  test('a week with nothing planned says so', async ({ page }) => {
+  test('no planned meals says so', async ({ page }) => {
     await mockShoppingList(page);
     await page.goto(LIST_URL);
 
-    await expect(page.getByTestId('suggestions-empty')).toContainText('Planlegg middager');
+    await expect(page.getByTestId('meal-picker-empty')).toContainText('Ingen planlagte måltider fra i dag');
   });
 });

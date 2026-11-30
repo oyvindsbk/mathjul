@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/context/AuthContext";
 import { groupsService, type GroupDetail, type GroupMember } from "@/lib/services/groups.service";
 import { recipeHref } from "@/lib/recipe-url";
+import { OdaSection } from "@/components/grupper/OdaSection";
 
 export default function GroupDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: idStr } = use(params);
@@ -29,6 +30,12 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
 
   // Delete state
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // `?oda=` after Oda's login sent the browser back here (076). Read once, client-side.
+  const [odaResult, setOdaResult] = useState<string | null>(null);
+  useEffect(() => {
+    setOdaResult(new URLSearchParams(window.location.search).get("oda"));
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
@@ -245,6 +252,8 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
             </button>
           </div>
         </section>
+
+        {token && <OdaSection groupId={group.id} token={token} result={odaResult} />}
 
         {/* Danger zone */}
         <section className="border border-red-200 rounded-lg p-6">

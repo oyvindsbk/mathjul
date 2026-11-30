@@ -169,6 +169,14 @@ resource containerApp 'Microsoft.App/containerApps@2023-05-01' = {
               name: 'BlobStorage__ContainerName'
               value: 'recipe-images'
             }
+            // Oda (076): where Oda's login sends the browser back. The app's own address is
+            // its name on the environment's domain; referencing the app's fqdn here would be
+            // circular. The token key comes from Key Vault (Oda--TokenEncryptionKey, set once
+            // by hand); without it the Oda feature stays off.
+            {
+              name: 'Oda__CallbackUrl'
+              value: 'https://${containerAppName}.${containerAppEnvironment.properties.defaultDomain}/api/oda/callback'
+            }
           ]
         }
       ]
