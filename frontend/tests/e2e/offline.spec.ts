@@ -384,15 +384,17 @@ test.describe('Offline-synk uten service worker', () => {
 
   test('a failed background sync is shown on the profile', async ({ page }) => {
     await page.goto('/profil');
-    // The dev server runs on mock data, where the sync never runs. Only the
-    // production build registers the service worker, so that tells them apart.
-    const production = await page.evaluate(() =>
-      Promise.race([
-        navigator.serviceWorker.ready.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 10_000)),
-      ]),
-    );
-    test.skip(!production, 'Needs a production build (see file header).');
+    // The dev server runs on mock data, where the sync never runs.
+    const mocking = await page.getByText('DEVELOPMENT MODE — USING MOCK DATA').count();
+    const production =
+      mocking === 0 &&
+      (await page.evaluate(() =>
+        Promise.race([
+          navigator.serviceWorker.ready.then(() => true),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 10_000)),
+        ]),
+      ));
+    test.skip(mocking > 0 || !production, 'Needs a production build (see file header).');
     await expect(page.getByTestId('offline-sync-error')).toContainText('offline manifest', { timeout: 20_000 });
   });
 
