@@ -20,10 +20,14 @@ export function middleware(request: NextRequest) {
   // "/offline" renders recipes from the device's IndexedDB and carries no data of
   // its own, so it is public: the service worker must be able to precache it
   // without a cookie. Matched exactly for the same reason as "/delt/".
+  //
+  // "/personvern" is the privacy policy Oda's developer terms require (076 R14): it
+  // must be readable before anyone logs in.
   const isPublicRoute =
     publicRoutes.some((route) => pathname.startsWith(route)) ||
     pathname.startsWith("/delt/") ||
-    pathname === "/offline";
+    pathname === "/offline" ||
+    pathname === "/personvern";
 
   if (isPublicRoute) {
     return NextResponse.next();

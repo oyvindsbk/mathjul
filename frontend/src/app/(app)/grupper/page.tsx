@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
 import { groupsService, type GroupOption } from "@/lib/services/groups.service";
+import { ODA_RESULT_MESSAGES } from "@/lib/services/oda.service";
 
 export default function GroupsPage() {
   const { token, isLoading: authLoading } = useAuth();
@@ -13,6 +14,12 @@ export default function GroupsPage() {
   const [newGroupName, setNewGroupName] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  // An Oda login that expired lands here, since the callback no longer knows the group (076).
+  const [odaMessage, setOdaMessage] = useState<string | null>(null);
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("oda");
+    setOdaMessage(result ? ODA_RESULT_MESSAGES[result]?.text ?? null : null);
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
@@ -42,6 +49,11 @@ export default function GroupsPage() {
   return (
     <div className="min-h-screen p-4 sm:p-8 md:p-12">
       <main className="max-w-2xl mx-auto">
+        {odaMessage && (
+          <p role="status" data-testid="oda-result" className="mb-6 p-3 rounded-lg text-sm bg-amber-50 text-amber-900">
+            {odaMessage}
+          </p>
+        )}
         {/* Create group form */}
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-6 mb-6">
           <h2 className="text-lg font-semibold mb-4">Opprett ny gruppe</h2>
