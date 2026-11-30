@@ -22,7 +22,7 @@
   - Gate: build and test.
 - [x] Task 4: `GET /oda/usual` (R13) with tests. Gate: build and test.
 - [x] Task 5: Groups page Oda section (R1–R3). `oda.service.ts`, `OdaSection` (creator vs member states, the `?oda=` message, reconnect), and the `/personvern` page with its public route (R14). Gate: lint, tsc, build.
-- [ ] Task 6: Handleliste with Oda (R6–R13).
+- [x] Task 6: Handleliste with Oda (R6–R13).
   - The "Legg i Oda-handlekurven" button.
   - `OdaCartReview`: uncertain, automatic and remembered groups, pickers, quantities, the result with the cart link.
   - The "I Oda-handlekurven" list section, and `UsualItems` ("Pleier å kjøpe").

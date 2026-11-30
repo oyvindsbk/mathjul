@@ -1,7 +1,8 @@
 import { apiFetch } from '../api-fetch';
 import { appConfig } from '../config';
 
-export type ShoppingStatus = 'aapen' | 'kjopt';
+/** `i-kurv`: sent to the group's Oda cart (076), not to be sent again. */
+export type ShoppingStatus = 'aapen' | 'kjopt' | 'i-kurv';
 export type ShoppingSource = 'manuell' | 'ukeplan';
 
 export interface ShoppingListItem {
@@ -109,11 +110,12 @@ class ShoppingListService {
     );
   }
 
-  clearBought(groupId: number, token: string): Promise<{ removed: number }> {
+  /** Removes every item with `status`: bought ones, or those sent to the Oda cart. */
+  clearStatus(groupId: number, status: 'kjopt' | 'i-kurv', token: string): Promise<{ removed: number }> {
     return this.request(
-      `${this.base(groupId)}?status=kjopt`,
+      `${this.base(groupId)}?status=${status}`,
       { method: 'DELETE', headers: this.headers(token, false) },
-      'Kunne ikke tømme kjøpte varer'
+      'Kunne ikke tømme listen'
     );
   }
 
