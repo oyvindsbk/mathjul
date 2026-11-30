@@ -17,7 +17,7 @@ import type { Recipe } from "@/lib/mock-data";
 import { formatDate, mondayOf, parseDateKey } from "@/components/ukesplanlegger/entryDisplay";
 import { WeekMissingPanel } from "@/components/ukesplanlegger/WeekMissingPanel";
 import { stockService, type EntryCoverage } from "@/lib/services/stock.service";
-import { BeholdningPanel } from "@/components/beholdning/BeholdningPanel";
+import { HandlelistePanel } from "@/components/handleliste/HandlelistePanel";
 import { useReconnectKey, useShowingStored } from "@/lib/offline/fallback";
 import { storedMealPlanInfo } from "@/lib/offline/planner";
 import { isoWeek } from "@/lib/offline/snapshots";
@@ -55,7 +55,9 @@ export function UkesplanleggerClient() {
 
   const [groups, setGroups] = useState<GroupOption[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
-  const view: "plan" | "beholdning" = searchParams.get("view") === "beholdning" ? "beholdning" : "plan";
+  // "beholdning" is the view's name before 075; old links and bookmarks still open the list.
+  const viewParam = searchParams.get("view");
+  const view: "plan" | "handleliste" = viewParam === "handleliste" || viewParam === "beholdning" ? "handleliste" : "plan";
   const [mealPlanEnabled, setMealPlanEnabled] = useState(true);
   const [plans, setPlans] = useState<MealPlan[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
@@ -154,11 +156,12 @@ export function UkesplanleggerClient() {
     router.replace(`?${params.toString()}`, { scroll: false });
   }, [router, searchParams]);
 
-  const handleViewChange = useCallback((next: "plan" | "beholdning") => {
+  const handleViewChange = useCallback((next: "plan" | "handleliste") => {
     const params = new URLSearchParams(searchParams.toString());
+    // `tab` belonged to the Beholdning view's tabs, which are gone.
+    params.delete("tab");
     if (next === "plan") {
       params.delete("view");
-      params.delete("tab");
     } else {
       params.set("view", next);
     }
@@ -447,7 +450,7 @@ export function UkesplanleggerClient() {
           >
             {([
               { id: "plan", label: "Ukeplan" },
-              { id: "beholdning", label: "Beholdning" },
+              { id: "handleliste", label: "Handleliste" },
             ] as const).map((option) => (
               <button
                 key={option.id}
@@ -517,8 +520,8 @@ export function UkesplanleggerClient() {
           </div>
         )}
 
-        {view === "beholdning" ? (
-          token && selectedGroupId ? <BeholdningPanel groupId={selectedGroupId} token={token} /> : null
+        {view === "handleliste" ? (
+          token && selectedGroupId ? <HandlelistePanel groupId={selectedGroupId} token={token} /> : null
         ) : !mealPlanEnabled ? (
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
             <p className="text-gray-500 text-lg mb-2">Ukesplanleggeren er deaktivert for denne gruppen.</p>
