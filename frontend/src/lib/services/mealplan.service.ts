@@ -1,5 +1,7 @@
 import { apiFetch } from '../api-fetch';
 import { appConfig } from '../config';
+import { withOfflineFallback } from '../offline/fallback';
+import { saveMealPlans, storedMealPlans } from '../offline/planner';
 
 export interface MealPlanRecipe {
   id: number;
@@ -41,8 +43,19 @@ export interface MealPlanChanges {
 }
 
 class MealPlanService {
+  /**
+   * Offline, the stored plans inside `from`–`to` (074 R5). Online answers are
+   * written through for the part inside the stored window (R6).
+   */
   async getMealPlans(groupId: number, from: string, to: string, token: string): Promise<MealPlan[]> {
-    return this.fetchMealPlans(groupId, from, to, token);
+    return withOfflineFallback(
+      async () => {
+        const plans = await this.fetchMealPlans(groupId, from, to, token);
+        saveMealPlans(groupId, from, to, plans).catch(() => {});
+        return plans;
+      },
+      () => storedMealPlans(groupId, from, to),
+    );
   }
 
   /** The API call alone, without the offline fallback. The offline sync uses this. */

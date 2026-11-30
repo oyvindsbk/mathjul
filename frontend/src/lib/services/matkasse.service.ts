@@ -1,4 +1,6 @@
 import { appConfig } from '../config';
+import { withOfflineFallback } from '../offline/fallback';
+import { saveMatkasse, storedMatkasse } from '../offline/planner';
 
 export type Leverandor = 'Hellofresh' | 'Kokkeloren' | 'GodtLevert';
 
@@ -28,8 +30,16 @@ export interface MatkasseFromImagesResponse {
 }
 
 class MatkasseService {
+  /** Offline, the week's stored matkasse recipes (074 R5); online answers are written through (R6). */
   async getMatkasseRecipes(groupId: number, weekStart: string, token: string): Promise<MatkasseRecipe[]> {
-    return this.fetchMatkasseRecipes(groupId, weekStart, token);
+    return withOfflineFallback(
+      async () => {
+        const recipes = await this.fetchMatkasseRecipes(groupId, weekStart, token);
+        saveMatkasse(groupId, weekStart, recipes);
+        return recipes;
+      },
+      () => storedMatkasse(groupId, weekStart),
+    );
   }
 
   /** The API call alone, without the offline fallback. The offline sync uses this. */
