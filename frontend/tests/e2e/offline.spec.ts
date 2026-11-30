@@ -4,7 +4,7 @@ import { recipeHref } from '../../src/lib/recipe-url';
 import { API } from './helpers/stock-api';
 
 /**
- * Offline recipes (spec 072).
+ * Offline recipes (spec 072), and offline lists and planner (spec 074).
  *
  * Needs the service worker, which is only built in production:
  *
@@ -29,14 +29,57 @@ const PNG = Buffer.from(
 );
 
 const UPDATED_AT = '2026-11-01T12:00:00Z';
-const recipes: Recipe[] = mockRecipes.slice(0, 2).map((r, i) => ({
+const MIDDAG = { id: 3, name: 'Middag', group: 'Måltidstype' };
+const DESSERT = { id: 4, name: 'Dessert', group: 'Måltidstype' };
+const JUL = { id: 18, name: 'Jul', group: 'Anledning' };
+
+/**
+ * Three stored recipes. Categories and dates are chosen so the offline filter
+ * can be checked against the API's rules: Middag OR Dessert matches all three,
+ * Middag AND Jul only the second. The second is the only favourite.
+ */
+const recipes: Recipe[] = mockRecipes.slice(0, 3).map((r, i) => ({
   ...r,
   imageUrl: i === 0 ? IMAGE_URL : null,
   updatedAt: UPDATED_AT,
+  createdAt: `2026-11-0${3 - i}T12:00:00Z`,
+  categories: [[MIDDAG], [MIDDAG, JUL], [DESSERT, JUL]][i],
+  isLikedByMe: i === 1,
+  ownerUserId: 1,
   sideDishes: [],
   usedAsSideDishIn: [],
 }));
-const [withImage, withoutImage] = recipes;
+const [withImage, withoutImage, third] = recipes;
+
+const GROUP = { id: 7, name: 'Familien', ownerEmail: EMAIL, memberCount: 1, createdAt: '2026-01-01T00:00:00Z' };
+
+/** yyyy-MM-dd in local time, as the planner keys its days. */
+function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Today's dinner in the group's meal plan. */
+const plannedToday = () => ({
+  id: 501,
+  groupId: GROUP.id,
+  date: todayKey(),
+  recipeId: withoutImage.id,
+  recipe: {
+    id: withoutImage.id,
+    title: withoutImage.title,
+    imageUrl: null,
+    mealTypeCategory: 'Middag',
+    mealTypeCategories: ['Middag'],
+    sideDishTitles: [],
+  },
+  matkasseRecipeId: null,
+  matkasseRecipe: null,
+  customTitle: null,
+  customNote: null,
+  isCustom: false,
+  createdByEmail: EMAIL,
+});
 
 async function seedAuth(context: BrowserContext) {
   await context.addInitScript((email: string) => {
@@ -99,6 +142,32 @@ async function mockBackend(context: BrowserContext, baseURL: string) {
     }),
   );
   await context.route(
+    (url) => url.href.startsWith(API) && url.pathname === '/api/recipes',
+    whenOnline((route) =>
+      route.request().method() === 'GET' ? route.fulfill({ json: recipes }) : route.fulfill({ json: {} }),
+    ),
+  );
+  await context.route(
+    `${API}/api/recipes/liked`,
+    whenOnline((route) => route.fulfill({ json: recipes.filter((r) => r.isLikedByMe) })),
+  );
+  await context.route(
+    (url) => url.href.startsWith(API) && url.pathname === '/api/groups',
+    whenOnline((route) => route.fulfill({ json: [GROUP] })),
+  );
+  await context.route(
+    (url) => url.href.startsWith(API) && url.pathname === `/api/groups/${GROUP.id}`,
+    whenOnline((route) =>
+      route.fulfill({ json: { ...GROUP, mealPlanEnabled: true, members: [], recipes: [] } }),
+    ),
+  );
+  await context.route(
+    (url) => url.href.startsWith(API) && url.pathname === `/api/groups/${GROUP.id}/mealplans`,
+    whenOnline((route) =>
+      route.request().method() === 'GET' ? route.fulfill({ json: [plannedToday()] }) : route.fulfill({ json: {} }),
+    ),
+  );
+  await context.route(
     IMAGE_URL,
     whenOnline((route) =>
       route.fulfill({
@@ -110,19 +179,19 @@ async function mockBackend(context: BrowserContext, baseURL: string) {
   );
 }
 
-/** Number of recipes in the offline IndexedDB store. */
-function storedCount(page: Page): Promise<number> {
+/** Number of entries in one store of the offline IndexedDB database. */
+function storedCount(page: Page, storeName = 'recipes'): Promise<number> {
   return page.evaluate(
-    () =>
+    (name) =>
       new Promise<number>((resolve) => {
         const open = indexedDB.open('mathjul-offline');
         open.onsuccess = () => {
           const db = open.result;
-          if (!db.objectStoreNames.contains('recipes')) {
+          if (!db.objectStoreNames.contains(name)) {
             db.close();
             return resolve(0);
           }
-          const count = db.transaction('recipes').objectStore('recipes').count();
+          const count = db.transaction(name).objectStore(name).count();
           count.onsuccess = () => {
             db.close();
             resolve(count.result);
@@ -130,8 +199,12 @@ function storedCount(page: Page): Promise<number> {
         };
         open.onerror = () => resolve(0);
       }),
+    storeName,
   );
 }
+
+/** Snapshots one group yields: groups, the group, its meal plans and 4 matkasse weeks. */
+const PLANNER_SNAPSHOTS = 7;
 
 /** Loads the app online, waits for the service worker to control it and the sync to finish. */
 async function primeOnline(page: Page) {
@@ -148,6 +221,7 @@ async function primeOnline(page: Page) {
   await page.reload();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   await expect.poll(() => storedCount(page), { timeout: 20_000 }).toBe(recipes.length);
+  await expect.poll(() => storedCount(page, 'snapshots')).toBe(PLANNER_SNAPSHOTS);
   await expect
     .poll(() => page.evaluate(async (url) => !!(await (await caches.open('recipe-images-offline')).match(url)), IMAGE_URL))
     .toBe(true);
@@ -210,6 +284,76 @@ test.describe('Offline-oppskrifter', () => {
     await expect(page.getByRole('button', { name: 'Slett oppskrift' })).toHaveCount(0);
   });
 
+  test('the recipe list filters stored recipes offline', async ({ page, context }) => {
+    await primeOnline(page);
+    await page.goto('/alle-oppskrifter');
+    await expect(page.getByTestId('recipe-grid')).toBeVisible();
+
+    await goOffline(context);
+    await page.reload();
+
+    await expect(page.getByTestId('offline-notice')).toHaveAttribute('data-variant', 'showingStored');
+    const cards = page.getByTestId('recipe-grid').locator('[data-testid^="recipe-card-"]');
+    await expect(cards).toHaveCount(3);
+    // Newest first, like the API.
+    await expect(cards.first()).toContainText(withImage.title);
+    // Likes need the API.
+    await expect(page.getByRole('button', { name: /favoritter$/ })).toHaveCount(0);
+
+    // A filter change stays on the page: no RSC request, no fall back to /offline.
+    await page.getByTestId('filter-toggle').click();
+    await page.getByRole('button', { name: 'Dessert', exact: true }).first().click();
+    await expect(cards).toHaveCount(1);
+    await expect(page).toHaveURL(/\/alle-oppskrifter\?cat=4$/);
+
+    // Same category group: OR. Middag or Dessert is all three.
+    await page.goto('/alle-oppskrifter?cat=3,4');
+    await expect(cards).toHaveCount(3);
+
+    // Different groups: AND. Middag and Jul is only the second recipe.
+    await page.goto('/alle-oppskrifter?cat=3,18');
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText(withoutImage.title);
+
+    const term = third.title.split(' ')[1].toLowerCase();
+    await page.goto(`/alle-oppskrifter?q=${encodeURIComponent(term)}`);
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText(third.title);
+  });
+
+  test('the home page shows stored newest recipes and favourites offline', async ({ page, context }) => {
+    await primeOnline(page);
+    await goOffline(context);
+    await page.reload();
+
+    await expect(page.getByTestId('offline-notice')).toHaveAttribute('data-variant', 'showingStored');
+    const favourites = page.locator('section', { has: page.getByRole('heading', { name: /Favoritter/ }) });
+    await expect(favourites.getByRole('heading', { level: 3 })).toHaveText([withoutImage.title]);
+    const newest = page.locator('section', { has: page.getByRole('heading', { name: 'Nyeste oppskrifter' }) });
+    await expect(newest.getByRole('heading', { level: 3 })).toHaveText(recipes.map((r) => r.title));
+  });
+
+  test('the planner shows the stored meal plan read-only offline', async ({ page, context }) => {
+    await primeOnline(page);
+    await page.goto('/ukesplanlegger');
+    await expect(page.getByTestId('day-cell').filter({ hasText: withoutImage.title })).toHaveCount(1);
+
+    await goOffline(context);
+    await page.reload();
+
+    await expect(page.getByTestId('planner-offline-banner')).toContainText('viser lagret ukeplan for uke');
+    const today = page.getByTestId('day-cell').filter({ hasText: withoutImage.title });
+    await expect(today).toHaveCount(1);
+    await expect(page.getByTestId('week-missing-button')).toHaveCount(0);
+
+    await today.getByText(withoutImage.title).click();
+    const modal = page.getByTestId('day-detail-modal');
+    await expect(modal.getByTestId('planner-readonly-note')).toBeVisible();
+    await expect(modal.getByRole('link', { name: 'Åpne' })).toBeVisible();
+    await expect(modal.getByRole('button', { name: 'Fjern' })).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: '+ Legg til oppskrift' })).toHaveCount(0);
+  });
+
   test('logout deletes the offline data', async ({ page }) => {
     await primeOnline(page);
 
@@ -224,5 +368,70 @@ test.describe('Offline-oppskrifter', () => {
         })),
       )
       .toEqual({ dbs: 0, images: false });
+  });
+});
+
+test.describe('Offline-synk uten service worker', () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    network.offline = false;
+    await seedAuth(context);
+    await mockBackend(context, baseURL!);
+    // An outdated backend without the manifest endpoint (the bug behind 074 R9).
+    await context.route(`${API}/api/recipes/offline-manifest`, (route) =>
+      route.fulfill({ status: 404, json: {} }),
+    );
+  });
+
+  test('a failed background sync is shown on the profile', async ({ page }) => {
+    await page.goto('/profil');
+    // The dev server runs on mock data, where the sync never runs.
+    const mocking = await page.getByText('DEVELOPMENT MODE — USING MOCK DATA').count();
+    test.skip(mocking > 0, 'Needs a production build (see file header).');
+    await expect(page.getByTestId('offline-sync-error')).toContainText('offline manifest', { timeout: 20_000 });
+  });
+
+  test('a version 1 database upgrades to version 2 and keeps its recipes', async ({ page }) => {
+    // A static page: no app code opens the database before the old one is in place.
+    await page.goto('/offline.html');
+    await page.evaluate(
+      (recipe) =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('mathjul-offline', 1);
+          open.onupgradeneeded = () => {
+            open.result.createObjectStore('recipes', { keyPath: 'id' });
+            open.result.createObjectStore('meta');
+          };
+          open.onsuccess = () => {
+            const tx = open.result.transaction(['recipes', 'meta'], 'readwrite');
+            tx.objectStore('recipes').put(recipe);
+            tx.objectStore('meta').put({ userId: 1, lastSyncAt: null, schemaVersion: 1 }, 'state');
+            tx.oncomplete = () => {
+              open.result.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+          open.onerror = () => reject(open.error);
+        }),
+      withImage,
+    );
+
+    await page.goto('/offline');
+    await expect(page.getByTestId('offline-list-item')).toHaveCount(1);
+    await expect(page.getByTestId('offline-list-item')).toContainText(withImage.title);
+
+    const db = await page.evaluate(
+      () =>
+        new Promise<{ version: number; stores: string[] }>((resolve) => {
+          const open = indexedDB.open('mathjul-offline');
+          open.onsuccess = () => {
+            const result = { version: open.result.version, stores: [...open.result.objectStoreNames] };
+            open.result.close();
+            resolve(result);
+          };
+        }),
+    );
+    expect(db.version).toBe(2);
+    expect(db.stores.sort()).toEqual(['meta', 'recipes', 'snapshots']);
   });
 });

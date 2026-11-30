@@ -57,6 +57,7 @@ A failed background sync is also invisible. The profile shows only errors from i
   - heart (like) buttons are hidden, because likes need the API.
 - **R11** On the `online` event, pages that are showing stored data refetch, so the user returns to live data without reloading.
 - **R12** With nothing stored, offline pages show the banner plus their normal empty state.
+- **R13** Changing filters or search offline stays on the page. `/alle-oppskrifter` mirrors its filters to the URL with `history.replaceState` (which Next 15 syncs with `useSearchParams`) instead of `router.replace`, so no RSC request is made. When a navigation does reach the service worker offline (the header search, the planner's `?groupId=`), a URL that differs from a cached page only in its query gets that cached page, because these pages read the query on the client.
 
 ## Design
 

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import { HeartButton } from "@/components/HeartButton";
 import { useAuth } from "@/lib/context/AuthContext";
 import { recipeService } from "@/lib/services/recipe.service";
@@ -33,7 +33,6 @@ export default function HomeClient() {
   const { token, isLoading: authLoading } = useAuth();
   const requestIdRef = useRef(0);
   const hasLoadedOnceRef = useRef(false);
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const hasReadUrlRef = useRef(false);
@@ -85,8 +84,13 @@ export default function HomeClient() {
     if (visibilityTab !== "all") params.set("vis", visibilityTab);
 
     const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }, [searchTerm, selectedCategoryIds, visibilityTab, router, pathname]);
+    const next = query ? `${pathname}?${query}` : pathname;
+    // Native history, which Next 15 syncs with useSearchParams: no RSC request,
+    // so filtering also works offline on stored recipes (074 R1).
+    if (`${window.location.pathname}${window.location.search}` !== next) {
+      window.history.replaceState(window.history.state, "", next);
+    }
+  }, [searchTerm, selectedCategoryIds, visibilityTab, pathname]);
 
   // Best-effort: fetch backend environment for dev banner only
   useEffect(() => {
