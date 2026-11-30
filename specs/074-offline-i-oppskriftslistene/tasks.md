@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- [ ] Task 1: Sync error on the profile page (R9). Add `lastSyncError` to `OfflineMeta` and `OfflineStatus`. `sync.ts` sets it on a `failed` result and clears it on `synced`. `OfflineSection` renders it. Gate: lint, tsc, build.
+- [x] Task 1: Sync error on the profile page (R9). Add `lastSyncError` to `OfflineMeta` and `OfflineStatus`. `sync.ts` sets it on a `failed` result and clears it on `synced`. `OfflineSection` renders it. Gate: lint, tsc, build.
 - [ ] Task 2: Fallback plumbing. `fallback.ts` (`withOfflineFallback` plus the "showing stored" state with its `useShowingStored()` hook, cleared on API success and on `online`), and the `"showingStored"` variant of `OfflineNotice`. No callers yet. Gate: lint, tsc, build.
 - [ ] Task 3: `queries.ts` and recipe-service fallbacks (R1–R3). Pure query functions for every row in R1, each citing its controller method. Wrap the recipe and likes read methods. Move `RecipeDetailClient` onto the service fallback (same UI). Gate: lint, tsc, build.
 - [ ] Task 4: Recipe pages use the shared state (R10–R12). Banner and hidden hearts on `/`, `/alle-oppskrifter`, `/profil` and the `/jul` lists. Refetch on `online` where a page shows stored data. Gate: lint, tsc, build.

@@ -104,7 +104,11 @@ async function runSync({ token, userId, force = false }: SyncOptions): Promise<S
     const images = await syncImages(await listRecipes(), ensureCurrent);
 
     ensureCurrent();
-    await setMeta({ lastSyncAt: new Date().toISOString(), imageQuotaExceeded: images.quotaExceeded });
+    await setMeta({
+      lastSyncAt: new Date().toISOString(),
+      imageQuotaExceeded: images.quotaExceeded,
+      lastSyncError: null,
+    });
     await requestPersistenceOnce();
 
     return {
@@ -117,7 +121,22 @@ async function runSync({ token, userId, force = false }: SyncOptions): Promise<S
     };
   } catch (error) {
     if (error instanceof SyncCancelled) return { status: 'skipped', reason: 'cleared' };
-    return { status: 'failed', error: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    await recordSyncError(message, generation);
+    return { status: 'failed', error: message };
+  }
+}
+
+/**
+ * Stores why the sync failed, so the profile can show it whatever started the
+ * sync (074 R9). Skipped after a logout, which must not recreate the database.
+ */
+async function recordSyncError(message: string, generation: number): Promise<void> {
+  if (currentGeneration() !== generation) return;
+  try {
+    await setMeta({ lastSyncError: { message, at: new Date().toISOString() } });
+  } catch {
+    // The store itself is failing (e.g. quota); the result still carries the error.
   }
 }
 
