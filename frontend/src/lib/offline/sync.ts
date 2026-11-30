@@ -51,6 +51,16 @@ class SyncCancelled extends Error {}
 let inFlight: Promise<SyncResult> | null = null;
 
 /**
+ * Dispatched on `window` when a sync starts and when it ends, so every view of
+ * the offline status (background sync, profile section) stays current.
+ */
+export const OFFLINE_SYNC_EVENT = 'mathjul:offline-sync';
+
+function announce(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(OFFLINE_SYNC_EVENT));
+}
+
+/**
  * Runs a sync, or joins the one already running (single-flight, R3). Never
  * throws: every outcome is reported through the result.
  */
@@ -58,7 +68,9 @@ export function syncOfflineRecipes(options: SyncOptions): Promise<SyncResult> {
   if (!inFlight) {
     inFlight = runSync(options).finally(() => {
       inFlight = null;
+      announce();
     });
+    announce();
   }
   return inFlight;
 }
