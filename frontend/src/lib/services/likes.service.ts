@@ -1,6 +1,9 @@
 import { apiFetch } from '../api-fetch';
 import { appConfig } from '../config';
 import type { Recipe } from '../mock-data';
+import { withOfflineFallback } from '../offline/fallback';
+import { queryLiked } from '../offline/queries';
+import { listRecipes } from '../offline/store';
 
 class LikesService {
   async likeRecipe(id: number, token: string): Promise<void> {
@@ -32,6 +35,13 @@ class LikesService {
   }
 
   async getLikedRecipes(token: string): Promise<Recipe[]> {
+    return withOfflineFallback(
+      () => this.fetchLikedRecipes(token),
+      async () => queryLiked(await listRecipes()),
+    );
+  }
+
+  private async fetchLikedRecipes(token: string): Promise<Recipe[]> {
     const response = await apiFetch(`${appConfig.api.baseUrl}/api/recipes/liked`, {
       headers: {
         Accept: 'application/json',

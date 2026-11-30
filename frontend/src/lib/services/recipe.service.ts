@@ -7,6 +7,17 @@
 
 import { apiFetch } from '../api-fetch';
 import { appConfig } from '../config';
+import { withOfflineFallback } from '../offline/fallback';
+import {
+  queryAllRecipes,
+  queryCategories,
+  queryIngredientNames,
+  queryLiked,
+  queryNewest,
+  queryOwnedBy,
+  type StoredRecipe,
+} from '../offline/queries';
+import { getMeta, getRecipe as getStoredRecipe, listRecipes, putRecipe as putStoredRecipe } from '../offline/store';
 import { JUL_CATEGORY_ID, mockCategories, mockRecipes, TILBEHOR_CATEGORY_ID, type Category, type IngredientSection, type InstructionSection, type InstructionStep, type Recipe, type StructuredIngredient } from '../mock-data';
 
 export interface RecipeFormData {
@@ -119,6 +130,13 @@ class RecipeService {
       return mockRecipes;
     }
 
+    return withOfflineFallback(
+      () => this.fetchAllRecipes(token, categoryIds, groupId, search),
+      async () => queryAllRecipes(await storedRecipes(), categoryIds, groupId, search),
+    );
+  }
+
+  private async fetchAllRecipes(token?: string, categoryIds?: number[], groupId?: number, search?: string): Promise<Recipe[]> {
     try {
       const url = new URL(`${appConfig.api.baseUrl}/api/recipes`);
       if (categoryIds && categoryIds.length > 0) {
@@ -156,17 +174,22 @@ class RecipeService {
       return mockCategories;
     }
 
-    const response = await this.fetchWithTimeout(
-      `${appConfig.api.baseUrl}/api/categories`,
-      appConfig.mocking.fetchTimeout,
-      token
+    return withOfflineFallback(
+      async () => {
+        const response = await this.fetchWithTimeout(
+          `${appConfig.api.baseUrl}/api/categories`,
+          appConfig.mocking.fetchTimeout,
+          token
+        );
+
+        if (!response.ok) {
+          throw new Error(`Failed to fetch categories: ${response.statusText}`);
+        }
+
+        return (await response.json()) as Category[];
+      },
+      async () => queryCategories(await storedRecipes()),
     );
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch categories: ${response.statusText}`);
-    }
-
-    return await response.json();
   }
 
   /**
@@ -193,22 +216,27 @@ class RecipeService {
       return result;
     }
 
-    const response = await this.fetchWithTimeout(
-      `${appConfig.api.baseUrl}/api/recipes/ingredient-names`,
-      appConfig.mocking.fetchTimeout,
-      token
+    return withOfflineFallback(
+      async () => {
+        const response = await this.fetchWithTimeout(
+          `${appConfig.api.baseUrl}/api/recipes/ingredient-names`,
+          appConfig.mocking.fetchTimeout,
+          token
+        );
+
+        if (!response.ok) {
+          throw new Error(`Failed to fetch recipe ingredient names: ${response.statusText}`);
+        }
+
+        const data: { recipeId: number; ingredientNames: string[] }[] = await response.json();
+        const result: Record<number, string[]> = {};
+        for (const entry of data) {
+          result[entry.recipeId] = entry.ingredientNames;
+        }
+        return result;
+      },
+      async () => queryIngredientNames(await storedRecipes()),
     );
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch recipe ingredient names: ${response.statusText}`);
-    }
-
-    const data: { recipeId: number; ingredientNames: string[] }[] = await response.json();
-    const result: Record<number, string[]> = {};
-    for (const entry of data) {
-      result[entry.recipeId] = entry.ingredientNames;
-    }
-    return result;
   }
 
   /**
@@ -267,12 +295,29 @@ class RecipeService {
     return await response.json();
   }
 
+  /**
+   * One recipe in full, or null when it does not exist. Online answers are
+   * written through to the offline store (072 R5); offline, the stored copy is
+   * returned when there is one (072 R11, now via the shared fallback).
+   */
   async getRecipeById(id: string | number, token?: string): Promise<Recipe | null> {
     if (appConfig.mocking.enabled) {
       const recipe = mockRecipes.find((r) => r.id === Number(id));
       return recipe || null;
     }
 
+    return withOfflineFallback(
+      async () => {
+        const recipe = await this.fetchRecipeById(id, token);
+        if (recipe) putStoredRecipe(recipe).catch(() => {});
+        return recipe;
+      },
+      () => getStoredRecipe(Number(id)),
+    );
+  }
+
+  /** The API call alone, without the offline fallback. The offline sync uses this. */
+  async fetchRecipeById(id: string | number, token?: string): Promise<Recipe | null> {
     try {
       const response = await this.fetchWithTimeout(
         `${appConfig.api.baseUrl}/api/recipes/${id}`,
@@ -350,12 +395,17 @@ class RecipeService {
       return mockRecipes.slice(0, take);
     }
 
-    const url = new URL(`${appConfig.api.baseUrl}/api/recipes/newest`);
-    url.searchParams.set('take', String(take));
+    return withOfflineFallback(
+      async () => {
+        const url = new URL(`${appConfig.api.baseUrl}/api/recipes/newest`);
+        url.searchParams.set('take', String(take));
 
-    const response = await this.fetchWithTimeout(url.toString(), appConfig.mocking.fetchTimeout, token);
-    if (!response.ok) throw new Error(`Failed to fetch newest recipes: ${response.statusText}`);
-    return await response.json();
+        const response = await this.fetchWithTimeout(url.toString(), appConfig.mocking.fetchTimeout, token);
+        if (!response.ok) throw new Error(`Failed to fetch newest recipes: ${response.statusText}`);
+        return (await response.json()) as Recipe[];
+      },
+      async () => queryNewest(await storedRecipes(), take),
+    );
   }
 
   /**
@@ -367,13 +417,20 @@ class RecipeService {
       return mockRecipes.slice(0, 3);
     }
 
-    const response = await this.fetchWithTimeout(
-      `${appConfig.api.baseUrl}/api/recipes/mine`,
-      appConfig.mocking.fetchTimeout,
-      token
+    return withOfflineFallback(
+      async () => {
+        const response = await this.fetchWithTimeout(
+          `${appConfig.api.baseUrl}/api/recipes/mine`,
+          appConfig.mocking.fetchTimeout,
+          token
+        );
+        if (!response.ok) throw new Error(`Failed to fetch my recipes: ${response.statusText}`);
+        return (await response.json()) as Recipe[];
+      },
+      // The signed-in user's id comes from ensure-user, which fails offline; the
+      // store remembers which user it was synced for (074 plan, Risks).
+      async () => queryOwnedBy(await storedRecipes(), (await getMeta()).userId),
     );
-    if (!response.ok) throw new Error(`Failed to fetch my recipes: ${response.statusText}`);
-    return await response.json();
   }
 
   /**
@@ -384,13 +441,18 @@ class RecipeService {
       return mockRecipes.slice(0, 2);
     }
 
-    const response = await this.fetchWithTimeout(
-      `${appConfig.api.baseUrl}/api/recipes/by-user/${userId}`,
-      appConfig.mocking.fetchTimeout,
-      token
+    return withOfflineFallback(
+      async () => {
+        const response = await this.fetchWithTimeout(
+          `${appConfig.api.baseUrl}/api/recipes/by-user/${userId}`,
+          appConfig.mocking.fetchTimeout,
+          token
+        );
+        if (!response.ok) throw new Error(`Failed to fetch user recipes: ${response.statusText}`);
+        return (await response.json()) as Recipe[];
+      },
+      async () => queryOwnedBy(await storedRecipes(), userId),
     );
-    if (!response.ok) throw new Error(`Failed to fetch user recipes: ${response.statusText}`);
-    return await response.json();
   }
 
   /**
@@ -401,6 +463,14 @@ class RecipeService {
       return mockRecipes.filter((r) => r.isLikedByMe);
     }
 
+    return withOfflineFallback(
+      () => this.fetchLikedRecipes(token),
+      async () => queryLiked(await storedRecipes()),
+    );
+  }
+
+  /** `GET /api/recipes/liked` alone, without the offline fallback. The offline sync uses this. */
+  async fetchLikedRecipes(token?: string): Promise<Recipe[]> {
     const response = await this.fetchWithTimeout(
       `${appConfig.api.baseUrl}/api/recipes/liked`,
       appConfig.mocking.fetchTimeout,
@@ -631,6 +701,11 @@ class RecipeService {
 
 // Export singleton instance
 export const recipeService = new RecipeService();
+
+/** The recipes stored on the device, for the offline answers (074 R1). */
+function storedRecipes(): Promise<StoredRecipe[]> {
+  return listRecipes();
+}
 
 /**
  * File name from a Content-Disposition header. Prefers the RFC 5987 `filename*`

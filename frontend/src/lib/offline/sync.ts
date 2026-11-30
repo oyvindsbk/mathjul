@@ -7,6 +7,9 @@
 import { appConfig } from '../config';
 import type { Recipe } from '../mock-data';
 import { recipeService, type OfflineManifestEntry } from '../services/recipe.service';
+import { groupsService } from '../services/groups.service';
+import { mealPlanService } from '../services/mealplan.service';
+import { matkasseService, type MatkasseRecipe } from '../services/matkasse.service';
 import { OFFLINE_IMAGE_CACHE } from './constants';
 import { isIndexedDbAvailable } from './db';
 import {
@@ -18,6 +21,14 @@ import {
   putRecipe,
   setMeta,
 } from './store';
+import {
+  deleteSnapshotsExcept,
+  listSnapshots,
+  plannerWindow,
+  putSnapshot,
+  snapshotKeys,
+  type MealPlanSnapshot,
+} from './snapshots';
 
 /** Automatic syncs run at most this often; a manual "Synk nå" ignores it. */
 export const SYNC_THROTTLE_MS = 15 * 60 * 1000;
@@ -101,10 +112,27 @@ async function runSync({ token, userId, force = false }: SyncOptions): Promise<S
     ensureCurrent();
 
     const { fetched, removed, failed } = await syncRecipes(manifest, token, ensureCurrent);
-    const images = await syncImages(await listRecipes(), ensureCurrent);
+    await syncLikes(token, ensureCurrent);
+
+    // The planner step can fail on its own (074 R4): the recipes above are kept,
+    // and the failure is shown on the profile like any other sync error.
+    let plannerError: string | null = null;
+    try {
+      await syncPlanner(token, ensureCurrent);
+    } catch (error) {
+      if (error instanceof SyncCancelled) throw error;
+      plannerError = error instanceof Error ? error.message : String(error);
+    }
+
+    const images = await syncImages(await listRecipes(), await plannerImageUrls(), ensureCurrent);
 
     ensureCurrent();
-    await setMeta({ lastSyncAt: new Date().toISOString(), imageQuotaExceeded: images.quotaExceeded });
+    const now = new Date().toISOString();
+    await setMeta({
+      lastSyncAt: now,
+      imageQuotaExceeded: images.quotaExceeded,
+      lastSyncError: plannerError ? { message: `Ukeplanen ble ikke lagret: ${plannerError}`, at: now } : null,
+    });
     await requestPersistenceOnce();
 
     return {
@@ -117,7 +145,22 @@ async function runSync({ token, userId, force = false }: SyncOptions): Promise<S
     };
   } catch (error) {
     if (error instanceof SyncCancelled) return { status: 'skipped', reason: 'cleared' };
-    return { status: 'failed', error: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    await recordSyncError(message, generation);
+    return { status: 'failed', error: message };
+  }
+}
+
+/**
+ * Stores why the sync failed, so the profile can show it whatever started the
+ * sync (074 R9). Skipped after a logout, which must not recreate the database.
+ */
+async function recordSyncError(message: string, generation: number): Promise<void> {
+  if (currentGeneration() !== generation) return;
+  try {
+    await setMeta({ lastSyncError: { message, at: new Date().toISOString() } });
+  } catch {
+    // The store itself is failing (e.g. quota); the result still carries the error.
   }
 }
 
@@ -149,7 +192,7 @@ async function syncRecipes(
   await runPool(toFetch, CONCURRENCY, async (entry) => {
     let recipe: Recipe | null;
     try {
-      recipe = await recipeService.getRecipeById(entry.id, token);
+      recipe = await recipeService.fetchRecipeById(entry.id, token);
     } catch {
       failed += 1;
       return;
@@ -166,6 +209,98 @@ async function syncRecipes(
   });
 
   return { fetched, removed: toRemove.length, failed };
+}
+
+/**
+ * Liking a recipe does not change its `updatedAt`, so the incremental sync
+ * would never refetch it. One call to the liked list keeps `isLikedByMe`
+ * current on the stored copies, which the offline favourites read (074 R1).
+ * Best effort: stale hearts are not worth failing the sync for.
+ */
+async function syncLikes(token: string, ensureCurrent: () => void): Promise<void> {
+  let liked: Set<number>;
+  try {
+    liked = new Set((await recipeService.fetchLikedRecipes(token)).map((r) => r.id));
+  } catch {
+    return;
+  }
+  ensureCurrent();
+  for (const recipe of await listRecipes()) {
+    const isLiked = liked.has(recipe.id);
+    if ((recipe.isLikedByMe === true) !== isLiked) {
+      await putRecipe({ ...recipe, isLikedByMe: isLiked });
+    }
+  }
+}
+
+// ── Planner ────────────────────────────────────────────────────────────────
+
+/**
+ * Stores the user's groups, and for each group the meal plans and matkasse
+ * recipes of the 4-week window (074 R4). Every snapshot is replaced; those of
+ * groups the user has left are deleted. Snapshots written before a failure
+ * are kept, so one failing group does not hide the others.
+ */
+async function syncPlanner(token: string, ensureCurrent: () => void): Promise<void> {
+  const range = plannerWindow();
+  const groups = await groupsService.fetchMyGroups(token);
+  ensureCurrent();
+  await putSnapshot(snapshotKeys.groups, groups);
+
+  const keep = new Set<string>([snapshotKeys.groups]);
+  const jobs: (() => Promise<void>)[] = [];
+  for (const group of groups) {
+    const groupKey = snapshotKeys.group(group.id);
+    const plansKey = snapshotKeys.mealPlans(group.id);
+    keep.add(groupKey).add(plansKey);
+    jobs.push(async () => {
+      const detail = await groupsService.fetchGroup(group.id, token);
+      ensureCurrent();
+      await putSnapshot(groupKey, detail);
+    });
+    jobs.push(async () => {
+      const plans = await mealPlanService.fetchMealPlans(group.id, range.from, range.to, token);
+      ensureCurrent();
+      await putSnapshot<MealPlanSnapshot>(plansKey, { from: range.from, to: range.to, plans });
+    });
+    for (const weekStart of range.weekStarts) {
+      const matkasseKey = snapshotKeys.matkasse(group.id, weekStart);
+      keep.add(matkasseKey);
+      jobs.push(async () => {
+        const recipes = await matkasseService.fetchMatkasseRecipes(group.id, weekStart, token);
+        ensureCurrent();
+        await putSnapshot(matkasseKey, recipes);
+      });
+    }
+  }
+
+  let firstError: unknown = null;
+  await runPool(jobs, CONCURRENCY, async (job) => {
+    try {
+      await job();
+    } catch (error) {
+      if (error instanceof SyncCancelled) throw error;
+      firstError ??= error;
+    }
+  });
+
+  ensureCurrent();
+  await deleteSnapshotsExcept(keep);
+  if (firstError) throw firstError;
+}
+
+/** Matkasse images in the stored snapshots. Meal-plan recipe images are already recipe images. */
+async function plannerImageUrls(): Promise<string[]> {
+  const urls: (string | null | undefined)[] = [];
+  for (const { data } of await listSnapshots()) {
+    if (Array.isArray(data)) {
+      // Matkasse snapshots are arrays of MatkasseRecipe; the groups snapshot has no images.
+      for (const item of data as Partial<MatkasseRecipe>[]) urls.push(item.imageUrl);
+    } else if (data && typeof data === 'object' && 'plans' in data) {
+      for (const plan of (data as MealPlanSnapshot).plans) urls.push(plan.matkasseRecipe?.imageUrl);
+    }
+  }
+  return urls.filter((u): u is string => typeof u === 'string' && isCacheableImageUrl(u));
 }
 
 // ── Images ─────────────────────────────────────────────────────────────────
@@ -198,17 +333,18 @@ function isQuotaError(error: unknown): boolean {
 }
 
 /**
- * Makes the image cache hold exactly the images of the stored recipes. Best
- * effort (R6): a failed image never fails the sync, and running out of quota
- * stops image caching but keeps the recipes.
+ * Makes the image cache hold exactly the images of the stored recipes and
+ * planner snapshots. Best effort (R6): a failed image never fails the sync,
+ * and running out of quota stops image caching but keeps the recipes.
  */
 async function syncImages(
   recipes: Recipe[],
+  extraUrls: string[],
   ensureCurrent: () => void,
 ): Promise<{ cached: number; quotaExceeded: boolean }> {
   if (typeof caches === 'undefined') return { cached: 0, quotaExceeded: false };
 
-  const wanted = new Set(recipes.flatMap(recipeImageUrls));
+  const wanted = new Set([...recipes.flatMap(recipeImageUrls), ...extraUrls]);
   const cache = await caches.open(OFFLINE_IMAGE_CACHE);
   const existing = new Set((await cache.keys()).map((request) => request.url));
 

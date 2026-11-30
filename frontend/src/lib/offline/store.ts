@@ -17,6 +17,7 @@ import {
   isIndexedDbAvailable,
   META_STORE,
   RECIPES_STORE,
+  SNAPSHOTS_STORE,
 } from './db';
 
 const META_KEY = 'state';
@@ -34,12 +35,21 @@ export interface OfflineMeta {
   imageQuotaExceeded: boolean;
   /** `navigator.storage.persist()` is asked once per store, after the first sync. */
   persistRequested: boolean;
+  /** Why the last sync failed, whatever started it (074 R9). Cleared by a successful sync. */
+  lastSyncError: OfflineSyncError | null;
+}
+
+export interface OfflineSyncError {
+  message: string;
+  /** ISO time of the failed sync. */
+  at: string;
 }
 
 export interface OfflineStatus {
   count: number;
   lastSyncAt: string | null;
   imageQuotaExceeded: boolean;
+  lastSyncError: OfflineSyncError | null;
 }
 
 const emptyMeta = (): OfflineMeta => ({
@@ -48,6 +58,7 @@ const emptyMeta = (): OfflineMeta => ({
   schemaVersion: SCHEMA_VERSION,
   imageQuotaExceeded: false,
   persistRequested: false,
+  lastSyncError: null,
 });
 
 /**
@@ -85,6 +96,7 @@ export async function claimForUser(userId: number): Promise<boolean> {
 
   if (foreign || outdated) {
     await idbClear(RECIPES_STORE);
+    await idbClear(SNAPSHOTS_STORE);
     await deleteImageCache();
     await idbPut(META_STORE, { ...emptyMeta(), userId }, META_KEY);
     return true;
@@ -113,15 +125,28 @@ export async function putRecipe(recipe: Recipe): Promise<void> {
   await idbPut(RECIPES_STORE, recipe);
 }
 
+/** Updates the stored copy of recipe `id`, if there is one. */
+export async function patchRecipe(id: number, patch: Partial<Recipe>): Promise<void> {
+  const recipe = await getRecipe(id);
+  if (recipe) await putRecipe({ ...recipe, ...patch });
+}
+
 export async function deleteRecipes(ids: number[]): Promise<void> {
   if (!isIndexedDbAvailable()) return;
   await idbDeleteMany(RECIPES_STORE, ids);
 }
 
 export async function getStatus(): Promise<OfflineStatus> {
-  if (!isIndexedDbAvailable()) return { count: 0, lastSyncAt: null, imageQuotaExceeded: false };
+  if (!isIndexedDbAvailable()) {
+    return { count: 0, lastSyncAt: null, imageQuotaExceeded: false, lastSyncError: null };
+  }
   const [count, meta] = await Promise.all([idbCount(RECIPES_STORE), getMeta()]);
-  return { count, lastSyncAt: meta.lastSyncAt, imageQuotaExceeded: meta.imageQuotaExceeded };
+  return {
+    count,
+    lastSyncAt: meta.lastSyncAt,
+    imageQuotaExceeded: meta.imageQuotaExceeded,
+    lastSyncError: meta.lastSyncError,
+  };
 }
 
 async function deleteImageCache(): Promise<void> {

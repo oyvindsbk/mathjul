@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import { HeartButton } from "@/components/HeartButton";
 import { useAuth } from "@/lib/context/AuthContext";
 import { recipeService } from "@/lib/services/recipe.service";
@@ -12,6 +12,7 @@ import type { Category, Recipe } from "@/lib/mock-data";
 import { recipeHref } from "@/lib/recipe-url";
 import { OfflineNotice } from "@/components/OfflineNotice";
 import { isNetworkError } from "@/lib/offline/network";
+import { useReconnectKey } from "@/lib/offline/fallback";
 import HomeLoading from "./loading";
 
 type VisibilityTab = "all" | "public" | "myGroups" | "private" | "favoritter";
@@ -32,10 +33,11 @@ export default function HomeClient() {
   const { token, isLoading: authLoading } = useAuth();
   const requestIdRef = useRef(0);
   const hasLoadedOnceRef = useRef(false);
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const hasReadUrlRef = useRef(false);
+  // Back online after showing stored recipes: fetch live data again (074 R11).
+  const reconnectKey = useReconnectKey();
 
   // Read initial state from the URL once on mount
   useEffect(() => {
@@ -82,8 +84,13 @@ export default function HomeClient() {
     if (visibilityTab !== "all") params.set("vis", visibilityTab);
 
     const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }, [searchTerm, selectedCategoryIds, visibilityTab, router, pathname]);
+    const next = query ? `${pathname}?${query}` : pathname;
+    // Native history, which Next 15 syncs with useSearchParams: no RSC request,
+    // so filtering also works offline on stored recipes (074 R1).
+    if (`${window.location.pathname}${window.location.search}` !== next) {
+      window.history.replaceState(window.history.state, "", next);
+    }
+  }, [searchTerm, selectedCategoryIds, visibilityTab, pathname]);
 
   // Best-effort: fetch backend environment for dev banner only
   useEffect(() => {
@@ -98,7 +105,7 @@ export default function HomeClient() {
     if (authLoading) return;
     recipeService.getAllCategories(token || undefined).then(setAvailableCategories).catch(() => {});
     groupsService.getMyGroups(token || undefined).catch(() => {});
-  }, [authLoading, token]);
+  }, [authLoading, token, reconnectKey]);
 
   // Wait for auth to resolve before fetching — avoids a spurious 401 on first render
   useEffect(() => {
@@ -131,7 +138,7 @@ export default function HomeClient() {
     };
 
     fetchRecipes();
-  }, [authLoading, token, selectedCategoryIds, searchTerm]);
+  }, [authLoading, token, selectedCategoryIds, searchTerm, reconnectKey]);
 
   const filteredRecipes = recipes.filter((r) => {
     const rec = r as Recipe & { visibility?: string };
@@ -309,7 +316,7 @@ export default function HomeClient() {
                     <span className="text-gray-500">Oppskrift bilde</span>
                   )}
                 </Link>
-                <div className="absolute top-2 right-2 bg-white/80 rounded-full p-1 shadow">
+                <div className="absolute top-2 right-2 bg-white/80 rounded-full p-1 shadow empty:hidden">
                   <HeartButton
                     recipeId={recipe.id}
                     initialLiked={recipe.isLikedByMe ?? false}

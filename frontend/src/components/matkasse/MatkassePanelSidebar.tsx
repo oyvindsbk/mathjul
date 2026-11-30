@@ -41,9 +41,11 @@ interface Props {
   onAddToWeek: (recipes: MatkasseRecipe[], weekMonday: Date) => Promise<void>;
   onWeekChange?: (monday: Date) => void;
   usedRecipeIds?: Set<number>;
+  /** Offline (074 R7): the week's recipes can be read, but not uploaded, added or deleted. */
+  readOnly?: boolean;
 }
 
-export function MatkassePanelSidebar({ token, groupId, activeDayDate, onAddToWeek, onWeekChange, usedRecipeIds }: Props) {
+export function MatkassePanelSidebar({ token, groupId, activeDayDate, onAddToWeek, onWeekChange, usedRecipeIds, readOnly = false }: Props) {
   const [leverandor, setLeverandor] = useState<Leverandor>("Hellofresh");
   const [weekMonday, setWeekMonday] = useState<Date>(() => getMondayOfWeek(activeDayDate ?? new Date()));
   const [recipes, setRecipes] = useState<MatkasseRecipe[]>([]);
@@ -162,7 +164,12 @@ export function MatkassePanelSidebar({ token, groupId, activeDayDate, onAddToWee
         ))}
       </div>
 
+      {readOnly && (
+        <p className="text-xs text-gray-500" data-testid="planner-readonly-note">Endringer krever nett.</p>
+      )}
+
       {/* Image upload */}
+      {!readOnly && (
       <div
         className={`border-2 border-dashed rounded-lg p-3 text-center transition-colors ${
           isDragging ? "border-blue-400 bg-blue-50" : "border-gray-300"
@@ -233,6 +240,7 @@ export function MatkassePanelSidebar({ token, groupId, activeDayDate, onAddToWee
           </div>
         )}
       </div>
+      )}
 
       {error && (
         <p className="text-xs text-red-600 bg-red-50 rounded-md px-2 py-1.5">{error}</p>
@@ -245,6 +253,7 @@ export function MatkassePanelSidebar({ token, groupId, activeDayDate, onAddToWee
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium text-gray-600">{weekRecipes.length} oppskrift{weekRecipes.length !== 1 ? "er" : ""} denne uken</p>
+            {!readOnly && (
             <button
               onClick={handleAddToWeek}
               className="text-xs px-2 py-1 bg-green-500 text-white rounded-md hover:bg-green-600 transition-colors"
@@ -252,12 +261,13 @@ export function MatkassePanelSidebar({ token, groupId, activeDayDate, onAddToWee
             >
               Legg til i uke
             </button>
+            )}
           </div>
           {weekRecipes.map((r) => (
             <MatkasseRecipeCard
               key={r.id}
               recipe={r}
-              onDelete={handleDelete}
+              onDelete={readOnly ? undefined : handleDelete}
             />
           ))}
         </div>

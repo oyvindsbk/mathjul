@@ -1,5 +1,7 @@
 import { apiFetch } from '../api-fetch';
 import { appConfig } from '../config';
+import { withOfflineFallback } from '../offline/fallback';
+import { saveGroup, saveGroups, storedGroup, storedGroups } from '../offline/planner';
 
 export interface GroupOption {
   id: number;
@@ -40,7 +42,20 @@ class GroupsService {
     return h;
   }
 
+  /** Offline, the groups stored by the last sync (074 R5). */
   async getMyGroups(token?: string): Promise<GroupOption[]> {
+    return withOfflineFallback(
+      async () => {
+        const groups = await this.fetchMyGroups(token);
+        saveGroups(groups);
+        return groups;
+      },
+      storedGroups,
+    );
+  }
+
+  /** The API call alone, without the offline fallback. The offline sync uses this. */
+  async fetchMyGroups(token?: string): Promise<GroupOption[]> {
     const res = await apiFetch(`${this.baseUrl}/api/groups`, {
       headers: this.headers(token),
       credentials: 'include',
@@ -49,7 +64,20 @@ class GroupsService {
     return res.json() as Promise<GroupOption[]>;
   }
 
+  /** Offline, the group as stored by the last sync (074 R5). */
   async getGroup(id: number, token?: string): Promise<GroupDetail> {
+    return withOfflineFallback(
+      async () => {
+        const group = await this.fetchGroup(id, token);
+        saveGroup(group);
+        return group;
+      },
+      () => storedGroup(id),
+    );
+  }
+
+  /** The API call alone, without the offline fallback. The offline sync uses this. */
+  async fetchGroup(id: number, token?: string): Promise<GroupDetail> {
     const res = await apiFetch(`${this.baseUrl}/api/groups/${id}`, {
       headers: this.headers(token),
       credentials: 'include',

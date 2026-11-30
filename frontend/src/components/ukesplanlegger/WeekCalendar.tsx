@@ -38,6 +38,8 @@ interface WeekCalendarProps {
   onDropMatkasse: (date: Date, matkasseRecipeId: number) => void;
   onMoveEntry: (planId: number, date: Date) => void;
   highlightedDays: Set<string>;
+  /** Offline (074 R7): days take no drops and the week menu (AI plan) is off. */
+  readOnly?: boolean;
 }
 
 function getMonday(date: Date): Date {
@@ -83,6 +85,7 @@ export function WeekCalendar({
   onDropMatkasse,
   onMoveEntry,
   highlightedDays,
+  readOnly = false,
 }: WeekCalendarProps) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -112,11 +115,14 @@ export function WeekCalendar({
   }
 
   function handleWeekContextMenu(e: React.MouseEvent, weekStart: Date) {
+    if (readOnly) return;
     e.preventDefault();
     setContextMenu({ x: e.clientX, y: e.clientY, weekStart });
   }
 
   function handleDragOver(e: React.DragEvent, date: Date) {
+    // Not calling preventDefault leaves the day as no drop target.
+    if (readOnly) return;
     e.preventDefault();
     setDragOverDate(formatDate(date));
   }
@@ -124,6 +130,7 @@ export function WeekCalendar({
   function handleDrop(e: React.DragEvent, date: Date) {
     e.preventDefault();
     setDragOverDate(null);
+    if (readOnly) return;
     const movePlanId = parseInt(e.dataTransfer.getData("movePlanId"), 10);
     if (!isNaN(movePlanId)) {
       onMoveEntry(movePlanId, date);

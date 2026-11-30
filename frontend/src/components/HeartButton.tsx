@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { likesService } from "@/lib/services/likes.service";
+import { useShowingStored } from "@/lib/offline/fallback";
+import { patchRecipe } from "@/lib/offline/store";
 
 interface HeartButtonProps {
   recipeId: number;
@@ -13,6 +15,8 @@ interface HeartButtonProps {
 export function HeartButton({ recipeId, initialLiked, token, className = "" }: HeartButtonProps) {
   const [liked, setLiked] = useState(initialLiked);
   const [pending, setPending] = useState(false);
+  // Likes need the API; offline the heart is hidden rather than failing on tap (074 R10).
+  const showingStored = useShowingStored();
 
   const toggle = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -30,12 +34,16 @@ export function HeartButton({ recipeId, initialLiked, token, className = "" }: H
       } else {
         await likesService.unlikeRecipe(recipeId, token);
       }
+      // Keep the offline favourites in step without waiting for the next sync.
+      patchRecipe(recipeId, { isLikedByMe: next }).catch(() => {});
     } catch {
       setLiked(!next);
     } finally {
       setPending(false);
     }
   };
+
+  if (showingStored) return null;
 
   return (
     <button

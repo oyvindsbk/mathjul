@@ -8,7 +8,7 @@
 export const OFFLINE_DB_NAME = 'mathjul-offline';
 
 /** Bump together with an upgrade step in `db.ts` when the stores change shape. */
-export const OFFLINE_DB_VERSION = 1;
+export const OFFLINE_DB_VERSION = 2;
 
 /** Cache Storage bucket for recipe images. Written by the sync, read by the service worker. */
 export const OFFLINE_IMAGE_CACHE = 'recipe-images-offline';

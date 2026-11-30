@@ -16,10 +16,12 @@ function formatSyncTime(iso: string | null): string {
   return new Date(iso).toLocaleString("nb-NO", { dateStyle: "medium", timeStyle: "short" });
 }
 
+/**
+ * Note about the last manual sync. A failed sync is not reported here: it is
+ * stored as `lastSyncError` and shown from the status, whatever started it.
+ */
 function resultMessage(result: SyncResult | null): string | null {
-  if (!result) return null;
-  if (result.status === "failed") return `Synkroniseringen feilet: ${result.error}`;
-  if (result.status !== "synced") return null;
+  if (!result || result.status !== "synced") return null;
   if (result.failed > 0) {
     return `${result.failed} oppskrifter kunne ikke hentes. De prøves igjen ved neste synkronisering.`;
   }
@@ -90,6 +92,11 @@ export function OfflineSection() {
         {status?.imageQuotaExceeded && (
           <p className="text-amber-800">
             Enheten har ikke plass til alle bildene. Oppskriftene er lagret, men noen bilder mangler offline.
+          </p>
+        )}
+        {status?.lastSyncError && !syncing && (
+          <p className="text-red-700" data-testid="offline-sync-error">
+            Siste synkronisering feilet ({formatSyncTime(status.lastSyncError.at)}): {status.lastSyncError.message}
           </p>
         )}
         {message && <p className="text-red-700" data-testid="offline-sync-message">{message}</p>}

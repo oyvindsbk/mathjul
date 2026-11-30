@@ -18,6 +18,24 @@ import { formatDate, mondayOf, parseDateKey } from "@/components/ukesplanlegger/
 import { WeekMissingPanel } from "@/components/ukesplanlegger/WeekMissingPanel";
 import { stockService, type EntryCoverage } from "@/lib/services/stock.service";
 import { BeholdningPanel } from "@/components/beholdning/BeholdningPanel";
+import { useReconnectKey, useShowingStored } from "@/lib/offline/fallback";
+import { storedMealPlanInfo } from "@/lib/offline/planner";
+import { isoWeek } from "@/lib/offline/snapshots";
+
+/** "uke 47–50, oppdatert 30. nov. 14:02" for the offline banner (074 R8). */
+function describeStoredWeeks(info: { from: string; to: string; savedAt: string }): string {
+  const updated = new Date(info.savedAt).toLocaleString("nb-NO", { dateStyle: "medium", timeStyle: "short" });
+  return `uke ${isoWeek(info.from)}–${isoWeek(info.to)}, oppdatert ${updated}`;
+}
+
+/** Shown instead of the recipe and matkasse pickers while offline (074 R7). */
+function ReadOnlyNote() {
+  return (
+    <p className="text-sm text-gray-500" data-testid="planner-readonly-note">
+      Endringer krever nett.
+    </p>
+  );
+}
 
 function computeHighlightedDays(monday: Date | null): Set<string> {
   if (!monday) return new Set();
@@ -68,6 +86,11 @@ export function UkesplanleggerClient() {
   const [missingPanelOpen, setMissingPanelOpen] = useState(false);
   const [dayCoverage, setDayCoverage] = useState<EntryCoverage[] | undefined>(undefined);
 
+  // Offline the planner shows stored data and is read-only (074 R7–R8).
+  const readOnly = useShowingStored();
+  const reconnectKey = useReconnectKey();
+  const [storedWeeks, setStoredWeeks] = useState<string | null>(null);
+
   // URL param: mealType
   const mealTypeParam = (searchParams.get("mealType") as MealType) ?? "Middag";
   const [activeMealType, setActiveMealType] = useState<MealType>(mealTypeParam);
@@ -97,7 +120,7 @@ export function UkesplanleggerClient() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Kunne ikke laste grupper"))
       .finally(() => setLoadingGroups(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, token]);
+  }, [authLoading, token, reconnectKey]);
 
   // Fetch mealPlanEnabled when group changes
   useEffect(() => {
@@ -105,7 +128,23 @@ export function UkesplanleggerClient() {
     groupsService.getGroup(selectedGroupId, token)
       .then((g) => setMealPlanEnabled(g.mealPlanEnabled))
       .catch(() => setMealPlanEnabled(true));
-  }, [token, selectedGroupId]);
+  }, [token, selectedGroupId, reconnectKey]);
+
+  useEffect(() => {
+    if (!readOnly || !selectedGroupId) {
+      setStoredWeeks(null);
+      return;
+    }
+    let cancelled = false;
+    storedMealPlanInfo(selectedGroupId)
+      .then((info) => {
+        if (!cancelled) setStoredWeeks(info ? describeStoredWeeks(info) : null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [readOnly, selectedGroupId]);
 
   // Sync selectedGroupId to URL
   const handleGroupChange = useCallback((id: number) => {
@@ -152,7 +191,8 @@ export function UkesplanleggerClient() {
   useEffect(() => {
     // The stock view does not show the calendar, so there is nothing to load for it.
     if (view === "plan") fetchPlans();
-  }, [fetchPlans, view]);
+    // reconnectKey: back online after showing stored plans, load live ones (074 R11).
+  }, [fetchPlans, view, reconnectKey]);
 
   // Ingredient status for the open day. Best effort: the modal works without it.
   const dayModalWeekKey = dayModalDate ? formatDate(mondayOf(dayModalDate)) : null;
@@ -188,7 +228,7 @@ export function UkesplanleggerClient() {
   }, [token, selectedGroupId, dayModalWeekKey, dayModalWeekSignature]);
 
   async function handleRecipePicked(recipe: Recipe) {
-    if (!activeDayDate || !token || !selectedGroupId) return;
+    if (!activeDayDate || !token || !selectedGroupId || readOnly) return;
     const dateStr = formatDate(activeDayDate);
 
     try {
@@ -212,7 +252,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleDeleteEntry(entryId: number) {
-    if (!token || !selectedGroupId) return;
+    if (!token || !selectedGroupId || readOnly) return;
     try {
       await mealPlanService.deleteMealPlan(selectedGroupId, entryId, token);
       setPlans((prev) => prev.filter((p) => p.id !== entryId));
@@ -222,7 +262,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleDrop(date: Date, recipeId: number) {
-    if (!token || !selectedGroupId) return;
+    if (!token || !selectedGroupId || readOnly) return;
     const dateStr = formatDate(date);
     try {
       const created = await mealPlanService.createMealPlan(selectedGroupId, dateStr, recipeId, token);
@@ -245,7 +285,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleAiPlan(weekStart: Date) {
-    if (!token || !selectedGroupId) return;
+    if (!token || !selectedGroupId || readOnly) return;
     setAiLoading(true);
     setError(null);
     try {
@@ -263,7 +303,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleMatkasseAdd(matkasseRecipe: MatkasseRecipe, date: Date) {
-    if (!token || !selectedGroupId) return;
+    if (!token || !selectedGroupId || readOnly) return;
     const dateStr = formatDate(date);
     try {
       const created = await mealPlanService.createMealPlanMatkasse(selectedGroupId, dateStr, matkasseRecipe.id, token);
@@ -274,7 +314,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleDropMatkasse(date: Date, matkasseRecipeId: number) {
-    if (!token || !selectedGroupId) return;
+    if (!token || !selectedGroupId || readOnly) return;
     const dateStr = formatDate(date);
     try {
       const created = await mealPlanService.createMealPlanMatkasse(selectedGroupId, dateStr, matkasseRecipeId, token);
@@ -285,7 +325,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleMoveEntry(planId: number, date: Date) {
-    if (!token || !selectedGroupId) return;
+    if (!token || !selectedGroupId || readOnly) return;
     const existing = plans.find((p) => p.id === planId);
     if (!existing || formatDate(date) === existing.date) return;
     const dateStr = formatDate(date);
@@ -298,7 +338,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleMatkasseAddToWeek(matkasseRecipes: MatkasseRecipe[], weekMonday: Date) {
-    if (!token || !selectedGroupId) return;
+    if (!token || !selectedGroupId || readOnly) return;
     const count = matkasseRecipes.length;
     const days = count <= 3 ? 3 : 5;
     for (let i = 0; i < Math.min(count, days); i++) {
@@ -309,7 +349,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleCustomCardConfirm(title: string, note: string | null) {
-    if (!customCardDate || !token || !selectedGroupId) return;
+    if (!customCardDate || !token || !selectedGroupId || readOnly) return;
     const dateStr = formatDate(customCardDate);
     setCustomCardDate(null);
     try {
@@ -321,7 +361,7 @@ export function UkesplanleggerClient() {
   }
 
   async function handleUpdateNote(entryId: number, title: string, note: string | null) {
-    if (!token || !selectedGroupId) return;
+    if (!token || !selectedGroupId || readOnly) return;
     try {
       const updated = await mealPlanService.updateMealPlan(
         selectedGroupId,
@@ -422,7 +462,7 @@ export function UkesplanleggerClient() {
               </button>
             ))}
           </div>
-          {view === "plan" && (
+          {view === "plan" && !readOnly && (
             <button
               onClick={() => setMissingPanelOpen(true)}
               data-testid="week-missing-button"
@@ -447,6 +487,18 @@ export function UkesplanleggerClient() {
           )}
           </div>
         </div>
+
+        {readOnly && (
+          <div
+            className="mb-4 p-3 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-sm"
+            data-testid="planner-offline-banner"
+          >
+            {storedWeeks
+              ? `Offline – viser lagret ukeplan for ${storedWeeks}.`
+              : "Offline – viser lagret ukeplan."}{" "}
+            Endringer krever nett.
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center justify-between">
@@ -504,6 +556,7 @@ export function UkesplanleggerClient() {
                       onDropMatkasse={handleDropMatkasse}
                       onMoveEntry={handleMoveEntry}
                       highlightedDays={computeHighlightedDays(sidebarTab === "matkasse" ? matkasseWeekMonday : null)}
+                      readOnly={readOnly}
                     />
                   </div>
                 </div>
@@ -537,7 +590,9 @@ export function UkesplanleggerClient() {
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4">
-                  {sidebarTab === "oppskrifter" ? (
+                  {sidebarTab === "oppskrifter" && readOnly ? (
+                    <ReadOnlyNote />
+                  ) : sidebarTab === "oppskrifter" ? (
                     <RecipePickerSidebar
                       token={token}
                       activeMealType={activeMealType}
@@ -553,6 +608,7 @@ export function UkesplanleggerClient() {
                       onAddToWeek={handleMatkasseAddToWeek}
                       onWeekChange={setMatkasseWeekMonday}
                       usedRecipeIds={new Set(plans.flatMap((p) => p.matkasseRecipe != null ? [p.matkasseRecipe.id] : []))}
+                      readOnly={readOnly}
                     />
                   )}
                 </div>
@@ -573,6 +629,7 @@ export function UkesplanleggerClient() {
           onDeleteEntry={handleDeleteEntry}
           onMoveEntry={handleMoveEntry}
           onUpdateNote={handleUpdateNote}
+          readOnly={readOnly}
         />
       )}
 
@@ -585,7 +642,7 @@ export function UkesplanleggerClient() {
         />
       )}
 
-      {customCardDate && (
+      {customCardDate && !readOnly && (
         <CustomCardModal
           date={customCardDate}
           onConfirm={handleCustomCardConfirm}
@@ -594,7 +651,7 @@ export function UkesplanleggerClient() {
       )}
 
       {/* Mobile modal */}
-      {mobilePickerOpen && token && (
+      {mobilePickerOpen && token && !readOnly && (
         <RecipePickerPanel
           token={token}
           activeMealType={activeMealType}

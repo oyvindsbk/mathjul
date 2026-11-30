@@ -24,8 +24,10 @@ declare const self: Window &
 
 const isSameOrigin = (url: URL) => url.origin === self.location.origin;
 
+const PAGES_CACHE = "pages";
+
 const pages = new NetworkFirst({
-  cacheName: "pages",
+  cacheName: PAGES_CACHE,
   plugins: [new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 7 * 24 * 60 * 60 })],
   networkTimeoutSeconds: 10,
 });
@@ -40,14 +42,20 @@ async function offlineFallback(): Promise<Response> {
 }
 
 /**
- * Page navigations: network first, then the cached page. A recipe page that
- * was never cached redirects to the offline copy of that recipe (spec R10);
- * anything else falls back to the offline list.
+ * Page navigations: network first, then the cached page. A URL that differs
+ * from a cached one only in its query (`/alle-oppskrifter?cat=3`, the planner's
+ * `?groupId=`) gets that page: these pages are client-rendered and read the
+ * query themselves (074 R10). A recipe page that was never cached redirects to
+ * the offline copy of that recipe (072 R10); anything else falls back to the
+ * offline list.
  */
 async function handleNavigation({ request, event, url }: RouteHandlerCallbackOptions): Promise<Response> {
   try {
     return await pages.handle({ request, event });
   } catch {
+    const samePage = await (await caches.open(PAGES_CACHE)).match(request, { ignoreSearch: true, ignoreVary: true });
+    if (samePage) return samePage;
+
     const recipe = url.pathname.match(/^\/recipes\/(\d+)/);
     if (recipe && !url.pathname.endsWith("/edit")) {
       return Response.redirect(new URL(offlineRecipeHref(Number(recipe[1])), url.origin).href, 302);
