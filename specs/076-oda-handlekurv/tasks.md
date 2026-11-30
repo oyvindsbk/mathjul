@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- [ ] Task 1: Connection backend (R1–R5).
+- [x] Task 1: Connection backend (R1–R5).
   - Add `OdaConnection` and `OdaClientRegistration` with a migration, and `OdaTokenProtector` (AES-GCM, `Oda:TokenEncryptionKey`).
   - `OdaOAuthClient`: dynamic registration, authorize URL with PKCE, token exchange, refresh, revoke.
   - Endpoints: `GET /oda`, `POST /oda/connect`, `DELETE /oda`, and `GET /api/oda/callback`, with the creator check.

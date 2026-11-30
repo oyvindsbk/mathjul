@@ -92,6 +92,16 @@ else
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddHttpClient(); // Needed for Google OAuth token verification
+
+// Oda (076): OAuth connection per group. Off unless Oda:CallbackUrl and Oda:TokenEncryptionKey are set.
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(RecipeApi.Features.Oda.OdaSettings.FromConfiguration(builder.Configuration));
+builder.Services.AddSingleton(RecipeApi.Features.Oda.OdaTokenProtector.FromConfiguration(builder.Configuration));
+builder.Services.AddSingleton<RecipeApi.Features.Oda.OdaPendingLogins>();
+builder.Services.AddScoped<RecipeApi.Features.Oda.OdaClientStore>();
+builder.Services.AddHttpClient<RecipeApi.Features.Oda.IOdaOAuthClient, RecipeApi.Features.Oda.OdaOAuthClient>(
+    client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHealthChecks();
 
 // Register AI recipe processors: enabled when AiFoundry config is present, disabled otherwise.

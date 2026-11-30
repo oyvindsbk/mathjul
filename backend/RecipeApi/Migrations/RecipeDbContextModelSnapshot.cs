@@ -359,6 +359,71 @@ namespace RecipeApi.Migrations
                     b.ToTable("MealPlans");
                 });
 
+            modelBuilder.Entity("RecipeApi.Features.Oda.OdaClientRegistration", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ClientSecretEncrypted")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RedirectUri")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RedirectUri")
+                        .IsUnique();
+
+                    b.ToTable("OdaClientRegistrations");
+                });
+
+            modelBuilder.Entity("RecipeApi.Features.Oda.OdaConnection", b =>
+                {
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccessTokenEncrypted")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("AccessTokenExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ConnectedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ConnectedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("NeedsReconnect")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("RefreshTokenEncrypted")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("GroupId");
+
+                    b.ToTable("OdaConnections");
+                });
+
             modelBuilder.Entity("RecipeApi.Features.Recipes.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -981,6 +1046,15 @@ namespace RecipeApi.Migrations
                     b.Navigation("MatkasseRecipe");
 
                     b.Navigation("Recipe");
+                });
+
+            modelBuilder.Entity("RecipeApi.Features.Oda.OdaConnection", b =>
+                {
+                    b.HasOne("RecipeApi.Features.Groups.Group", null)
+                        .WithOne()
+                        .HasForeignKey("RecipeApi.Features.Oda.OdaConnection", "GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RecipeApi.Features.Recipes.RecipeGroup", b =>
