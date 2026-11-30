@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecipeApi.Infrastructure;
@@ -36,6 +37,46 @@ public class ShoppingListController : GroupScopedController
             .OrderBy(i => i.Status == ShoppingListStatuses.Open ? 0 : 1)
             .Select(ShoppingListItemDto.From)
             .ToList());
+    }
+
+    // GET /api/groups/{groupId}/shopping-list/suggestions?weekStart=2026-11-30
+    /// <summary>
+    /// The ingredients of the meals planned in the week from <paramref name="weekStart"/>,
+    /// minus whatever is already on the list (075 R4).
+    /// </summary>
+    [HttpGet("suggestions")]
+    public async Task<ActionResult<ShoppingSuggestionsDto>> GetSuggestions(int groupId, [FromQuery] string? weekStart)
+    {
+        var email = GetCallerEmail();
+        if (email == null) return Unauthorized();
+        if (!await IsGroupMemberAsync(groupId, email)) return NotMember();
+
+        if (!DateOnly.TryParseExact(weekStart, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+            return BadRequest(new { error = "Ugyldig weekStart. Bruk yyyy-MM-dd." });
+        var end = start.AddDays(6);
+
+        var plans = await Db.MealPlans
+            .AsNoTracking()
+            .Where(p => p.GroupId == groupId && p.Date >= start && p.Date <= end)
+            .Include(p => p.Recipe).ThenInclude(r => r!.SideDishes).ThenInclude(sd => sd.SideDishRecipe)
+            .Include(p => p.MatkasseRecipe)
+            .AsSplitQuery()
+            .ToListAsync();
+
+        var meals = plans
+            .Select(p => p.Recipe == null
+                ? new WeekMeal(p.Date, p.MatkasseRecipe?.Tittel ?? p.CustomTitle ?? "Uten navn", false, [])
+                : new WeekMeal(p.Date, p.Recipe.Title, true, WeekIngredients.ForMeal(p.Recipe)))
+            .ToList();
+
+        var namesOnList = (await Db.ShoppingListItems
+                .AsNoTracking()
+                .Where(i => i.GroupId == groupId)
+                .Select(i => i.NormalizedName)
+                .ToListAsync())
+            .ToHashSet();
+
+        return Ok(WeekIngredients.Build(start, meals, namesOnList));
     }
 
     // POST /api/groups/{groupId}/shopping-list

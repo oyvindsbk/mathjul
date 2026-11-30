@@ -68,7 +68,7 @@ Response:
 ```
 - `weekStart` must be a date (`yyyy-MM-dd`), otherwise 400. Any day is accepted; the week is that day plus six.
 - Group membership is required, as for the other shopping-list routes (403 otherwise).
-- Suggestions are ordered by name (`nb-NO`).
+- Suggestions come in a stable order (by normalized name). The client sorts them for display with Norwegian collation, so æ, ø and å sort last whatever the server's culture.
 
 Removed: `/api/groups/{groupId}/stock` (all methods), `/stock/scan`, `/stock/scan/apply`, `/stock/correction`, `/stock/week-coverage`, `/stock/suggestions`, `/shopping-list/move-to-stock`.
 
