@@ -1,7 +1,6 @@
 import {
   CacheFirst,
   NetworkFirst,
-  NetworkOnly,
   ExpirationPlugin,
   Serwist,
   type RouteHandlerCallbackOptions,
@@ -18,6 +17,10 @@ declare const self: Window &
 // cross-origin URL only when it matches from index 0 of the full href, so the
 // previous path-style patterns (starting with "^/api/") silently never matched
 // the API or blob storage, and recipes were never actually available offline.
+//
+// API calls (same-origin /api/ and the backend) match no route on purpose: the
+// worker then leaves them to the browser untouched. Recipe data for offline use
+// lives in IndexedDB, written by the sync, never in an HTTP cache.
 
 const isSameOrigin = (url: URL) => url.origin === self.location.origin;
 
@@ -80,11 +83,6 @@ const serwist = new Serwist({
   clientsClaim: true,
   navigationPreload: false,
   runtimeCaching: [
-    {
-      // Backend API and Next API routes, on any origin: live data, never cached.
-      matcher: ({ url }) => url.pathname.startsWith("/api/"),
-      handler: new NetworkOnly(),
-    },
     {
       matcher: ({ request, url }) =>
         request.mode === "navigate" && isSameOrigin(url) && url.pathname === OFFLINE_PATH,

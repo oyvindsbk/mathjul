@@ -70,7 +70,7 @@ Cache Storage bucket: `recipe-images-offline`.
 ### Service worker (`src/app/sw.ts`)
 - Add `/offline` to the precache entries (`additionalPrecacheEntries` with a build revision).
 - Replace the regex matchers that are meant to hit the API origin or blob origin with function matchers (`({ url }) => ...`), so their intent is explicit.
-  - API origin → `NetworkOnly`, unchanged in behavior.
+  - API requests match no route at all, so the service worker never handles them. *Changed in Task 9:* a `NetworkOnly` route sent every API call through the worker, which bypassed Playwright's request mocking and added a needless hop.
   - Blob origin images → `CacheFirst` against `recipe-images-offline`. The cache is written by the sync code, not by the service worker. Images are requested with `mode: "cors"`, which storage CORS already allows (`infrastructure/modules/storage.bicep`), so the responses are not opaque.
 - Navigation handler for `/recipes/:slug` → redirect to `/offline?id=` on network failure (R10).
 
