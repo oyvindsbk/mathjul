@@ -30,19 +30,41 @@ export interface OfflineMeta {
   /** ISO time of the last sync that completed without a manifest error. */
   lastSyncAt: string | null;
   schemaVersion: number;
+  /** True when the last sync stopped caching images because the device quota ran out. */
+  imageQuotaExceeded: boolean;
+  /** `navigator.storage.persist()` is asked once per store, after the first sync. */
+  persistRequested: boolean;
 }
 
 export interface OfflineStatus {
   count: number;
   lastSyncAt: string | null;
+  imageQuotaExceeded: boolean;
 }
 
-const emptyMeta = (): OfflineMeta => ({ userId: null, lastSyncAt: null, schemaVersion: SCHEMA_VERSION });
+const emptyMeta = (): OfflineMeta => ({
+  userId: null,
+  lastSyncAt: null,
+  schemaVersion: SCHEMA_VERSION,
+  imageQuotaExceeded: false,
+  persistRequested: false,
+});
+
+/**
+ * Incremented by `clearAll()`. A sync captures it at start and stops writing once
+ * it changes, so a logout during a sync cannot leave the previous user's recipes
+ * behind in a freshly recreated database.
+ */
+let generation = 0;
+
+export function currentGeneration(): number {
+  return generation;
+}
 
 export async function getMeta(): Promise<OfflineMeta> {
   if (!isIndexedDbAvailable()) return emptyMeta();
-  const meta = await idbGet<OfflineMeta>(META_STORE, META_KEY);
-  return meta ?? emptyMeta();
+  const meta = await idbGet<Partial<OfflineMeta>>(META_STORE, META_KEY);
+  return { ...emptyMeta(), ...meta };
 }
 
 export async function setMeta(patch: Partial<OfflineMeta>): Promise<void> {
@@ -97,9 +119,9 @@ export async function deleteRecipes(ids: number[]): Promise<void> {
 }
 
 export async function getStatus(): Promise<OfflineStatus> {
-  if (!isIndexedDbAvailable()) return { count: 0, lastSyncAt: null };
+  if (!isIndexedDbAvailable()) return { count: 0, lastSyncAt: null, imageQuotaExceeded: false };
   const [count, meta] = await Promise.all([idbCount(RECIPES_STORE), getMeta()]);
-  return { count, lastSyncAt: meta.lastSyncAt };
+  return { count, lastSyncAt: meta.lastSyncAt, imageQuotaExceeded: meta.imageQuotaExceeded };
 }
 
 async function deleteImageCache(): Promise<void> {
@@ -109,6 +131,7 @@ async function deleteImageCache(): Promise<void> {
 
 /** Removes every trace of offline data: the database and the image cache (spec R15). */
 export async function clearAll(): Promise<void> {
+  generation += 1;
   const tasks: Promise<void>[] = [deleteImageCache()];
   if (isIndexedDbAvailable()) tasks.push(deleteOfflineDb());
   await Promise.all(tasks);

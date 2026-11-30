@@ -93,4 +93,4 @@ src/components/OfflineSync.tsx # mounted in (app)/layout.tsx; no UI
 - Selective "only these recipes" downloads. All visible recipes are synced.
 
 ## Open Questions
-- What happens if the store reaches the device quota? Proposal: catch `QuotaExceededError`, stop caching images (recipe JSON is small), and show a warning in the profile section. To be confirmed during Task 3.
+- None. *Resolved in Task 3:* a `QuotaExceededError` while caching images stops image caching for that run, keeps the recipes, and sets `imageQuotaExceeded` in the store meta for the profile section to show. A quota error while saving recipe JSON fails the sync, which is reported in the sync result. A logout during a sync is detected through a generation counter that `clearAll()` increments, and the sync stops writing.
