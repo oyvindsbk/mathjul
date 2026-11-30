@@ -14,10 +14,8 @@ import { RecipePickerPanel, RecipePickerSidebar } from "@/components/ukesplanleg
 import { MatkassePanelSidebar } from "@/components/matkasse/MatkassePanelSidebar";
 import type { MatkasseRecipe } from "@/lib/services/matkasse.service";
 import type { Recipe } from "@/lib/mock-data";
-import { formatDate, mondayOf, parseDateKey } from "@/components/ukesplanlegger/entryDisplay";
-import { WeekMissingPanel } from "@/components/ukesplanlegger/WeekMissingPanel";
-import { stockService, type EntryCoverage } from "@/lib/services/stock.service";
-import { BeholdningPanel } from "@/components/beholdning/BeholdningPanel";
+import { formatDate, parseDateKey } from "@/components/ukesplanlegger/entryDisplay";
+import { HandlelistePanel } from "@/components/handleliste/HandlelistePanel";
 import { useReconnectKey, useShowingStored } from "@/lib/offline/fallback";
 import { storedMealPlanInfo } from "@/lib/offline/planner";
 import { isoWeek } from "@/lib/offline/snapshots";
@@ -55,7 +53,9 @@ export function UkesplanleggerClient() {
 
   const [groups, setGroups] = useState<GroupOption[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
-  const view: "plan" | "beholdning" = searchParams.get("view") === "beholdning" ? "beholdning" : "plan";
+  // "beholdning" is the view's name before 075; old links and bookmarks still open the list.
+  const viewParam = searchParams.get("view");
+  const view: "plan" | "handleliste" = viewParam === "handleliste" || viewParam === "beholdning" ? "handleliste" : "plan";
   const [mealPlanEnabled, setMealPlanEnabled] = useState(true);
   const [plans, setPlans] = useState<MealPlan[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
@@ -83,8 +83,6 @@ export function UkesplanleggerClient() {
   // The day a tap opened. Distinct from activeDayDate, which is the target the
   // picker and sidebar write to and outlives the modal.
   const [dayModalDate, setDayModalDate] = useState<Date | null>(null);
-  const [missingPanelOpen, setMissingPanelOpen] = useState(false);
-  const [dayCoverage, setDayCoverage] = useState<EntryCoverage[] | undefined>(undefined);
 
   // Offline the planner shows stored data and is read-only (074 R7–R8).
   const readOnly = useShowingStored();
@@ -154,11 +152,12 @@ export function UkesplanleggerClient() {
     router.replace(`?${params.toString()}`, { scroll: false });
   }, [router, searchParams]);
 
-  const handleViewChange = useCallback((next: "plan" | "beholdning") => {
+  const handleViewChange = useCallback((next: "plan" | "handleliste") => {
     const params = new URLSearchParams(searchParams.toString());
+    // `tab` belonged to the Beholdning view's tabs, which are gone.
+    params.delete("tab");
     if (next === "plan") {
       params.delete("view");
-      params.delete("tab");
     } else {
       params.set("view", next);
     }
@@ -189,43 +188,10 @@ export function UkesplanleggerClient() {
   }, [token, selectedGroupId, viewYear, viewMonth]);
 
   useEffect(() => {
-    // The stock view does not show the calendar, so there is nothing to load for it.
+    // The Handleliste view does not show the calendar, so there is nothing to load for it.
     if (view === "plan") fetchPlans();
     // reconnectKey: back online after showing stored plans, load live ones (074 R11).
   }, [fetchPlans, view, reconnectKey]);
-
-  // Ingredient status for the open day. Best effort: the modal works without it.
-  const dayModalWeekKey = dayModalDate ? formatDate(mondayOf(dayModalDate)) : null;
-  // Only entries in the modal's week affect coverage, so unrelated plan reloads must not refetch it.
-  const dayModalWeekSignature = dayModalDate
-    ? plans
-        .filter((p) => {
-          const monday = mondayOf(dayModalDate);
-          const sunday = new Date(monday);
-          sunday.setDate(monday.getDate() + 6);
-          return p.date >= formatDate(monday) && p.date <= formatDate(sunday);
-        })
-        .map((p) => `${p.id}:${p.date}:${p.recipeId ?? ""}`)
-        .join("|")
-    : "";
-  useEffect(() => {
-    if (!token || !selectedGroupId || !dayModalWeekKey) {
-      setDayCoverage(undefined);
-      return;
-    }
-    let cancelled = false;
-    stockService
-      .getWeekCoverage(selectedGroupId, dayModalWeekKey, token)
-      .then((data) => {
-        if (!cancelled) setDayCoverage(data.entries);
-      })
-      .catch(() => {
-        if (!cancelled) setDayCoverage(undefined);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token, selectedGroupId, dayModalWeekKey, dayModalWeekSignature]);
 
   async function handleRecipePicked(recipe: Recipe) {
     if (!activeDayDate || !token || !selectedGroupId || readOnly) return;
@@ -447,7 +413,7 @@ export function UkesplanleggerClient() {
           >
             {([
               { id: "plan", label: "Ukeplan" },
-              { id: "beholdning", label: "Beholdning" },
+              { id: "handleliste", label: "Handleliste" },
             ] as const).map((option) => (
               <button
                 key={option.id}
@@ -462,15 +428,6 @@ export function UkesplanleggerClient() {
               </button>
             ))}
           </div>
-          {view === "plan" && !readOnly && (
-            <button
-              onClick={() => setMissingPanelOpen(true)}
-              data-testid="week-missing-button"
-              className="min-h-[44px] px-4 rounded-lg border border-blue-600 text-sm font-medium text-blue-700 hover:bg-blue-50"
-            >
-              Hva mangler denne uka?
-            </button>
-          )}
           {groups.length > 1 && (
             <div className="flex items-center gap-2">
               <label className="text-sm text-gray-600 font-medium">Gruppe:</label>
@@ -517,8 +474,8 @@ export function UkesplanleggerClient() {
           </div>
         )}
 
-        {view === "beholdning" ? (
-          token && selectedGroupId ? <BeholdningPanel groupId={selectedGroupId} token={token} /> : null
+        {view === "handleliste" ? (
+          token && selectedGroupId ? <HandlelistePanel groupId={selectedGroupId} token={token} /> : null
         ) : !mealPlanEnabled ? (
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
             <p className="text-gray-500 text-lg mb-2">Ukesplanleggeren er deaktivert for denne gruppen.</p>
@@ -622,7 +579,6 @@ export function UkesplanleggerClient() {
         <DayDetailModal
           date={dayModalDate}
           plans={plansForDate(plans, dayModalDate)}
-          coverage={dayCoverage}
           onClose={() => setDayModalDate(null)}
           onAddRecipe={handleAddRecipeFromDayModal}
           onAddCustomCard={() => handleAddCustomCardFromDayModal(dayModalDate)}
@@ -630,15 +586,6 @@ export function UkesplanleggerClient() {
           onMoveEntry={handleMoveEntry}
           onUpdateNote={handleUpdateNote}
           readOnly={readOnly}
-        />
-      )}
-
-      {missingPanelOpen && token && selectedGroupId && (
-        <WeekMissingPanel
-          groupId={selectedGroupId}
-          token={token}
-          weekStart={mondayOf(activeDayDate ?? today)}
-          onClose={() => setMissingPanelOpen(false)}
         />
       )}
 

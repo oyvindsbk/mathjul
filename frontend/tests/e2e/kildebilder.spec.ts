@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, seedAuth } from './helpers/stock-api';
+import { API, seedAuth } from './helpers/api';
 
 /**
  * Kildebilder (feature 064): the photos an image-mode recipe was extracted from.

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, seedAuth } from './helpers/stock-api';
+import { API, seedAuth } from './helpers/api';
 
 /**
  * Julesider (feature 066): the /jul page, its Christmas mood and the seasonal
