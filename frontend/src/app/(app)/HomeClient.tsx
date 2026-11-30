@@ -10,6 +10,8 @@ import { groupsService } from "@/lib/services/groups.service";
 import { appConfig } from "@/lib/config";
 import type { Category, Recipe } from "@/lib/mock-data";
 import { recipeHref } from "@/lib/recipe-url";
+import { OfflineNotice } from "@/components/OfflineNotice";
+import { isNetworkError } from "@/lib/offline/network";
 import HomeLoading from "./loading";
 
 type VisibilityTab = "all" | "public" | "myGroups" | "private" | "favoritter";
@@ -23,6 +25,7 @@ export default function HomeClient() {
   const [visibilityTab, setVisibilityTab] = useState<VisibilityTab>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [backendEnv, setBackendEnv] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -114,10 +117,12 @@ export default function HomeClient() {
         if (requestId !== requestIdRef.current) return;
         setRecipes(data);
         setError(null);
+        setNetworkError(false);
       } catch (err) {
         if (requestId !== requestIdRef.current) return;
         console.error("Error fetching recipes:", err);
         setError(err instanceof Error ? err.message : "Failed to fetch recipes");
+        setNetworkError(isNetworkError(err));
       } finally {
         if (requestId !== requestIdRef.current) return;
         hasLoadedOnceRef.current = true;
@@ -168,7 +173,9 @@ export default function HomeClient() {
           </div>
         )}
 
-        {error && (
+        <OfflineNotice networkError={networkError} />
+
+        {error && !networkError && (
           <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded-md">
             <p className="text-sm">Kunne ikke laste oppskrifter: {error}</p>
           </div>
