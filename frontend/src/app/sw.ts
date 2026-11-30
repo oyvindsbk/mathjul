@@ -2,15 +2,77 @@ import {
   CacheFirst,
   NetworkFirst,
   NetworkOnly,
-  StaleWhileRevalidate,
   ExpirationPlugin,
   Serwist,
+  type RouteHandlerCallbackOptions,
 } from "serwist";
+// Relative import: the worker is bundled separately and the "@/" alias is not guaranteed there.
+import { OFFLINE_IMAGE_CACHE, OFFLINE_PATH, offlineRecipeHref } from "../lib/offline/constants";
 
 declare const self: Window &
   typeof globalThis & {
     __SW_MANIFEST: (string | { url: string; revision: string | null })[];
   };
+
+// Every matcher is a function, not a RegExp. Serwist applies a RegExp to a
+// cross-origin URL only when it matches from index 0 of the full href, so the
+// previous path-style patterns (starting with "^/api/") silently never matched
+// the API or blob storage, and recipes were never actually available offline.
+
+const isSameOrigin = (url: URL) => url.origin === self.location.origin;
+
+const pages = new NetworkFirst({
+  cacheName: "pages",
+  plugins: [new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 7 * 24 * 60 * 60 })],
+  networkTimeoutSeconds: 10,
+});
+
+/** The precached offline page, or the static last-resort page. */
+async function offlineFallback(): Promise<Response> {
+  return (
+    (await serwist.matchPrecache(OFFLINE_PATH)) ??
+    (await serwist.matchPrecache("/offline.html")) ??
+    Response.error()
+  );
+}
+
+/**
+ * Page navigations: network first, then the cached page. A recipe page that
+ * was never cached redirects to the offline copy of that recipe (spec R10);
+ * anything else falls back to the offline list.
+ */
+async function handleNavigation({ request, event, url }: RouteHandlerCallbackOptions): Promise<Response> {
+  try {
+    return await pages.handle({ request, event });
+  } catch {
+    const recipe = url.pathname.match(/^\/recipes\/(\d+)/);
+    if (recipe && !url.pathname.endsWith("/edit")) {
+      return Response.redirect(new URL(offlineRecipeHref(Number(recipe[1])), url.origin).href, 302);
+    }
+    return offlineFallback();
+  }
+}
+
+/**
+ * The offline page is served from the precache whatever its query string
+ * (`?id=`), so it opens instantly and without a network.
+ */
+async function handleOfflinePage({ request }: RouteHandlerCallbackOptions): Promise<Response> {
+  const precached = await serwist.matchPrecache(OFFLINE_PATH);
+  return precached ?? fetch(request);
+}
+
+/**
+ * Recipe images stored by the offline sync. `ignoreVary`: the sync stored CORS
+ * responses and Azure Blob sends `Vary: Origin`, while an `<img>` request is
+ * no-cors, so a strict match would miss. Not cached here on a miss: the sync
+ * alone decides what is in this cache.
+ */
+async function handleRemoteImage({ request }: RouteHandlerCallbackOptions): Promise<Response> {
+  const cache = await caches.open(OFFLINE_IMAGE_CACHE);
+  const cached = await cache.match(request.url, { ignoreVary: true });
+  return cached ?? fetch(request);
+}
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
@@ -19,48 +81,31 @@ const serwist = new Serwist({
   navigationPreload: false,
   runtimeCaching: [
     {
-      matcher: /^\/api\/.*/i,
+      // Backend API and Next API routes, on any origin: live data, never cached.
+      matcher: ({ url }) => url.pathname.startsWith("/api/"),
       handler: new NetworkOnly(),
     },
     {
-      matcher: /\/recipes\/.*/i,
-      handler: new StaleWhileRevalidate({
-        cacheName: "recipes",
-        plugins: [
-          new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 7 * 24 * 60 * 60 }),
-        ],
-      }),
+      matcher: ({ request, url }) =>
+        request.mode === "navigate" && isSameOrigin(url) && url.pathname === OFFLINE_PATH,
+      handler: handleOfflinePage,
     },
     {
-      matcher: /\.(png|jpg|jpeg|svg|gif|webp|ico)$/i,
+      matcher: ({ request, url }) => request.mode === "navigate" && isSameOrigin(url),
+      handler: handleNavigation,
+    },
+    {
+      matcher: ({ request, url }) => request.destination === "image" && !isSameOrigin(url),
+      handler: handleRemoteImage,
+    },
+    {
+      matcher: ({ request, url }) => request.destination === "image" && isSameOrigin(url),
       handler: new CacheFirst({
         cacheName: "images",
-        plugins: [
-          new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 }),
-        ],
-      }),
-    },
-    {
-      matcher: /^\/.*$/i,
-      handler: new NetworkFirst({
-        cacheName: "pages",
-        plugins: [
-          new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 7 * 24 * 60 * 60 }),
-        ],
-        networkTimeoutSeconds: 10,
+        plugins: [new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 })],
       }),
     },
   ],
-  fallbacks: {
-    entries: [
-      {
-        url: "/offline.html",
-        matcher({ request }) {
-          return request.destination === "document";
-        },
-      },
-    ],
-  },
 });
 
 serwist.addEventListeners();
