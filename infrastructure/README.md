@@ -170,6 +170,31 @@ To add a custom domain to Container Apps:
 
 Azure will automatically provision and manage SSL certificates!
 
+## Oda Integration (feature 076)
+
+The API can fill a group's Oda cart. It is off until a token-encryption key exists.
+
+**Production, once per environment:**
+
+```bash
+KV=$(az keyvault list -g <resource-group> --query "[0].name" -o tsv)
+az keyvault secret set --vault-name "$KV" --name "Oda--TokenEncryptionKey"   --value "$(openssl rand -base64 32)"
+# Restart the API so it reads the new secret.
+```
+
+- `Oda__CallbackUrl` is set by `container-app.bicep` to `https://<api-app>.<environment-domain>/api/oda/callback`. The API registers itself at Oda with that URL on the first connect, so nothing is set up at Oda by hand.
+- **Do not rotate the key casually:** stored Oda tokens become unreadable, and every group has to reconnect.
+- The feature also needs `Sharing__PublicBaseUrl`, which already points at the frontend, for the redirect back.
+
+**Local development:**
+
+```bash
+cd backend/RecipeApi
+dotnet user-secrets set "Oda:TokenEncryptionKey" "$(openssl rand -base64 32)"
+```
+
+Add `"Oda": { "CallbackUrl": "http://localhost:5238/api/oda/callback" }` to `appsettings.Development.json` or `appsettings.LocalDevelopment.json`. Both files are git-ignored. Oda's login then returns to the local API, which redirects to `Sharing:PublicBaseUrl`.
+
 ## Troubleshooting
 
 ### Deployment Fails with "Name already exists"

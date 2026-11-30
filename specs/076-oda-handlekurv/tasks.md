@@ -27,7 +27,7 @@
   - `OdaCartReview`: uncertain, automatic and remembered groups, pickers, quantities, the result with the cart link.
   - The "I Oda-handlekurven" list section, and `UsualItems` ("Pleier å kjøpe").
   - Gate: lint, tsc, build.
-- [ ] Task 7: Infrastructure.
+- [x] Task 7: Infrastructure.
   - Key Vault secret `Oda--TokenEncryptionKey` and the `Oda:CallbackUrl` setting in Bicep for the API container.
   - Local setup notes: user-secrets key, callback on localhost.
   - Gate: `az bicep build`.
