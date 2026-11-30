@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { InstructionStep, Recipe, StructuredIngredient } from "@/lib/mock-data";
+import type { InstructionStep, Recipe, RecipeRef, StructuredIngredient } from "@/lib/mock-data";
 import { formatIngredientParts } from "@/lib/recipe-format";
 import { recipeHref } from "@/lib/recipe-url";
 import { indexIngredients, resolveStepSegments, stepPlainText } from "@/lib/instruction-mentions";
@@ -29,6 +29,12 @@ export interface RecipeBodyProps {
   onServingsChange?: (servings: number) => void;
   /** Render side dishes as links into the app. False renders them as plain text. */
   sideDishesAsLinks?: boolean;
+  /**
+   * Where a side dish links to, overriding the recipe page. Returning null
+   * renders that side dish as plain text. Used by the offline view, which links
+   * only to side dishes stored on the device.
+   */
+  sideDishHref?: (side: RecipeRef) => string | null;
   /** Step numbers currently ticked off. Omit for non-interactive steps. */
   checkedSteps?: Set<number>;
   /** Omit for non-interactive steps. */
@@ -42,12 +48,17 @@ export function RecipeBody({
   desiredServings,
   onServingsChange,
   sideDishesAsLinks = true,
+  sideDishHref,
   checkedSteps,
   onToggleStep,
   instructionsAction,
 }: RecipeBodyProps) {
   const interactive = Boolean(onToggleStep);
   const ingredientsById = indexIngredients(recipe);
+  const hrefForSideDish = (side: RecipeRef): string | null => {
+    if (!sideDishesAsLinks) return null;
+    return sideDishHref ? sideDishHref(side) : recipeHref(side.id, side.title);
+  };
 
   const renderStep = (step: InstructionStep, num: number, idPrefix: string) => {
     const checked = checkedSteps?.has(num) ?? false;
@@ -149,11 +160,12 @@ export function RecipeBody({
         <div className="mb-6" data-testid="side-dishes">
           <h2 className="text-sm font-semibold text-gray-700 mb-2">Tilbehør</h2>
           <div className="flex flex-wrap gap-2">
-            {recipe.sideDishes.map((side) =>
-              sideDishesAsLinks ? (
+            {recipe.sideDishes.map((side) => {
+              const href = hrefForSideDish(side);
+              return href ? (
                 <Link
                   key={side.id}
-                  href={recipeHref(side.id, side.title)}
+                  href={href}
                   className="px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full text-sm hover:bg-emerald-200 transition-colors"
                 >
                   {side.title}
@@ -165,8 +177,8 @@ export function RecipeBody({
                 >
                   {side.title}
                 </span>
-              ),
-            )}
+              );
+            })}
           </div>
         </div>
       )}

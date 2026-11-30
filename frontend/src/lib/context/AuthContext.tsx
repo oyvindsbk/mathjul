@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { clearAll as clearOfflineData } from "@/lib/offline/store";
 
 interface UserProfile {
   userId: number | null;
@@ -102,6 +103,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     
     // Clear the cookie by setting it to expire in the past
     document.cookie = `auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC; SameSite=Lax`;
+
+    // Recipes copied for offline use belong to this user; a shared device must not keep them.
+    clearOfflineData().catch((error) => console.error("Could not clear offline data:", error));
   };
 
   const refreshProfile = async () => {

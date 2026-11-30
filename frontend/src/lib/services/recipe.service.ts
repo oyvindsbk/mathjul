@@ -88,6 +88,14 @@ export interface SharedRecipe {
   ownerDisplayName: string;
 }
 
+/** One row of `GET /api/recipes/offline-manifest`: what the offline sync diffs against. */
+export interface OfflineManifestEntry {
+  id: number;
+  /** ISO timestamp; a stored copy with a different value is refetched. */
+  updatedAt: string;
+  imageUrl: string | null;
+}
+
 /** Active-share status for a recipe. `token`/`shareUrl` are null when nothing is shared. */
 export interface ShareStatus {
   isShared: boolean;
@@ -233,6 +241,32 @@ class RecipeService {
   /**
    * Fetch a single recipe by ID
    */
+  /**
+   * Every recipe visible to the caller, as id + last change + main image. Drives
+   * the offline sync, which fetches full details only for new or changed rows.
+   */
+  async getOfflineManifest(token?: string): Promise<OfflineManifestEntry[]> {
+    if (appConfig.mocking.enabled) {
+      return mockRecipes.map((r) => ({
+        id: r.id,
+        updatedAt: r.updatedAt ?? '',
+        imageUrl: r.imageUrl ?? null,
+      }));
+    }
+
+    const response = await this.fetchWithTimeout(
+      `${appConfig.api.baseUrl}/api/recipes/offline-manifest`,
+      appConfig.mocking.fetchTimeout,
+      token
+    );
+
+    if (!response.ok) {
+      throw new Error(`Failed to fetch offline manifest: ${response.statusText}`);
+    }
+
+    return await response.json();
+  }
+
   async getRecipeById(id: string | number, token?: string): Promise<Recipe | null> {
     if (appConfig.mocking.enabled) {
       const recipe = mockRecipes.find((r) => r.id === Number(id));

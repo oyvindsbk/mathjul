@@ -7,6 +7,7 @@ import { BugReporter } from "@/components/BugReporter";
 import { BreadcrumbBar } from "@/components/BreadcrumbBar";
 import { BottomNav } from "@/components/BottomNav";
 import { UpdatePrompt } from "@/components/UpdatePrompt";
+import { OfflineSync } from "@/components/OfflineSync";
 
 export default function AppLayout({
   children,
@@ -35,6 +36,7 @@ export default function AppLayout({
       </ProtectedRoute>
       <BugReporter />
       <UpdatePrompt />
+      <OfflineSync />
     </AuthProvider>
   );
 }

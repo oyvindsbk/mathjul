@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/context/AuthContext";
 import { recipeService } from "@/lib/services/recipe.service";
 import { ProfileHeader } from "@/components/profil/ProfileHeader";
 import { RecipeSection } from "@/components/profil/RecipeSection";
+import { OfflineSection } from "@/components/profil/OfflineSection";
 import type { Recipe } from "@/lib/mock-data";
 
 export default function ProfilPage() {
@@ -118,6 +119,8 @@ export default function ProfilPage() {
           emptyText="Du har ikke lagt til noen oppskrifter ennå."
           emptyAction={{ href: "/last-opp-oppskrift", label: "Last opp oppskrift" }}
         />
+
+        <OfflineSection />
 
       </div>
     </div>

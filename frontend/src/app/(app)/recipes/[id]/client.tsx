@@ -15,6 +15,9 @@ import { ShareRecipeModal } from "@/components/ShareRecipeModal";
 import { SourceImages } from "@/components/SourceImages";
 import { parseRecipeId, recipeHref } from "@/lib/recipe-url";
 import RecipeDetailLoading from "./loading";
+import { appConfig } from "@/lib/config";
+import { getRecipe as getOfflineRecipe, putRecipe as putOfflineRecipe } from "@/lib/offline/store";
+import { isNetworkError } from "@/lib/offline/network";
 
 export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
   const id = parseRecipeId(routeParam) ?? routeParam;
@@ -26,6 +29,8 @@ export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
   const [showMeta, setShowMeta] = useState(false);
   const [cookingMode, setCookingMode] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // Showing the copy stored on the device because the API was unreachable (spec R11).
+  const [offline, setOffline] = useState(false);
 
   // Called once here and shared with matlagingsmodus, so ticking a step in
   // either surface is reflected in the other.
@@ -64,6 +69,11 @@ export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
           setRecipe(null);
         } else {
           setRecipe(data);
+          setOffline(false);
+          // Write-through (spec R5): keeps the offline copy fresh between syncs.
+          if (!appConfig.mocking.enabled) {
+            putOfflineRecipe(data).catch(() => {});
+          }
           // A cake opens on the tin it was authored for, which is the one and
           // only default. Seeded from the stored volume rather than recomputed
           // from PAN_PRESETS, since the two can disagree by a rounding error
@@ -74,6 +84,15 @@ export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
           }
         }
       } catch (err) {
+        const stored = isNetworkError(err) && !appConfig.mocking.enabled
+          ? await getOfflineRecipe(Number(id)).catch(() => undefined)
+          : undefined;
+        if (stored) {
+          setRecipe(stored);
+          setDesiredServings(stored.servings ?? 0);
+          setOffline(true);
+          return;
+        }
         console.error('Error fetching recipe:', err);
         setError(err instanceof Error ? err.message : 'Kunne ikke hente oppskriften');
       } finally {
@@ -150,7 +169,7 @@ export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
         </div>
       )}
 
-      <SourceImages recipeId={recipe.id} urls={sourceImageUrls} token={token} />
+      {!offline && <SourceImages recipeId={recipe.id} urls={sourceImageUrls} token={token} />}
 
       {recipe.categories && recipe.categories.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-6">
@@ -167,6 +186,14 @@ export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
   return (
     <div className="min-h-screen bg-gray-50 py-4 md:py-12 px-3 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
+        {offline && (
+          <div
+            className="mb-4 p-3 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-sm"
+            data-testid="offline-recipe-banner"
+          >
+            Offline – viser lagret versjon
+          </div>
+        )}
         <div className="bg-white rounded-lg shadow-lg overflow-hidden mb-6 md:mb-8">
           {recipe.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -193,41 +220,45 @@ export default function RecipeDetailClient({ id: routeParam }: { id: string }) {
                     </svg>
                   </button>
                 )}
-                <HeartButton
-                  recipeId={recipe.id}
-                  initialLiked={recipe.isLikedByMe ?? false}
-                  token={token}
-                  className="mt-1"
-                />
-                <button
-                  onClick={() => setSharing(true)}
-                  aria-label="Del oppskrift"
-                  data-testid="del-oppskrift-knapp"
-                  className="mt-1 flex items-center justify-center text-gray-400 hover:text-blue-500 transition-colors hover:scale-110 active:scale-95"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684zm0-12a3 3 0 105.368-2.684 3 3 0 00-5.368 2.684z" />
-                  </svg>
-                </button>
-                <Link
-                  href={`${recipeHref(Number(id), recipe.title)}/edit`}
-                  aria-label="Rediger oppskrift"
-                  className="mt-1 flex items-center justify-center text-gray-400 hover:text-blue-500 transition-colors hover:scale-110 active:scale-95"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                  </svg>
-                </Link>
-                <button
-                  onClick={handleDelete}
-                  disabled={isDeleting}
-                  aria-label="Slett oppskrift"
-                  className="mt-1 flex items-center justify-center text-gray-400 hover:text-red-500 transition-colors hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </button>
+                {!offline && (
+                  <>
+                    <HeartButton
+                      recipeId={recipe.id}
+                      initialLiked={recipe.isLikedByMe ?? false}
+                      token={token}
+                      className="mt-1"
+                    />
+                    <button
+                      onClick={() => setSharing(true)}
+                      aria-label="Del oppskrift"
+                      data-testid="del-oppskrift-knapp"
+                      className="mt-1 flex items-center justify-center text-gray-400 hover:text-blue-500 transition-colors hover:scale-110 active:scale-95"
+                    >
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684zm0-12a3 3 0 105.368-2.684 3 3 0 00-5.368 2.684z" />
+                      </svg>
+                    </button>
+                    <Link
+                      href={`${recipeHref(Number(id), recipe.title)}/edit`}
+                      aria-label="Rediger oppskrift"
+                      className="mt-1 flex items-center justify-center text-gray-400 hover:text-blue-500 transition-colors hover:scale-110 active:scale-95"
+                    >
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                      </svg>
+                    </Link>
+                    <button
+                      onClick={handleDelete}
+                      disabled={isDeleting}
+                      aria-label="Slett oppskrift"
+                      className="mt-1 flex items-center justify-center text-gray-400 hover:text-red-500 transition-colors hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </>
+                )}
             </div>
 
             <p className="text-sm md:text-lg text-gray-600 mb-4">{recipe.description}</p>

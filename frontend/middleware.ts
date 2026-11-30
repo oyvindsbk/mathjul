@@ -16,8 +16,14 @@ export function middleware(request: NextRequest) {
   // it must render without an auth_token cookie. Matched as its own prefix rather
   // than added to publicRoutes, since a bare startsWith("/delt") would silently
   // open any future route whose name merely begins with those letters.
+  //
+  // "/offline" renders recipes from the device's IndexedDB and carries no data of
+  // its own, so it is public: the service worker must be able to precache it
+  // without a cookie. Matched exactly for the same reason as "/delt/".
   const isPublicRoute =
-    publicRoutes.some((route) => pathname.startsWith(route)) || pathname.startsWith("/delt/");
+    publicRoutes.some((route) => pathname.startsWith(route)) ||
+    pathname.startsWith("/delt/") ||
+    pathname === "/offline";
 
   if (isPublicRoute) {
     return NextResponse.next();
