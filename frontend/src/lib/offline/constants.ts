@@ -12,3 +12,9 @@ export const OFFLINE_DB_VERSION = 1;
 
 /** Cache Storage bucket for recipe images. Written by the sync, read by the service worker. */
 export const OFFLINE_IMAGE_CACHE = 'recipe-images-offline';
+
+/** The offline recipe page (spec R8). Public and precached; holds no data itself. */
+export const OFFLINE_PATH = '/offline';
+
+/** A stored recipe on the offline page. */
+export const offlineRecipeHref = (id: number): string => `${OFFLINE_PATH}?id=${id}`;
