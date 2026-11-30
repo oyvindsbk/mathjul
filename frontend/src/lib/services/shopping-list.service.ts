@@ -37,20 +37,22 @@ export interface SuggestionQuantity {
   unit: string | null;
 }
 
-/** An ingredient from the week's planned meals that is not on the list yet (075 R4). */
+/** An ingredient of the picked meals that is not on the list yet (075 R4). */
 export interface ShoppingSuggestion {
   name: string;
   normalizedName: string;
   quantities: SuggestionQuantity[];
-  /** Titles of the planned meals that use it. */
+  /** Titles of the picked meals that use it. */
   recipes: string[];
 }
 
-export interface ShoppingSuggestions {
-  weekStart: string;
-  suggestions: ShoppingSuggestion[];
-  /** Matkasse and custom entries: planned, but without an ingredient list. */
-  withoutIngredients: { date: string; title: string }[];
+/** A planned meal from today onward, which the user can pick to shop for. */
+export interface UpcomingMeal {
+  mealPlanId: number;
+  date: string; // yyyy-MM-dd
+  title: string;
+  /** False for matkasse and custom entries, which carry no ingredient list. */
+  hasIngredients: boolean;
 }
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
@@ -119,10 +121,16 @@ class ShoppingListService {
     );
   }
 
-  /** The week's ingredients not on the list yet. `weekStart` is yyyy-MM-dd. */
-  getSuggestions(groupId: number, weekStart: string, token: string): Promise<ShoppingSuggestions> {
-    const url = `${this.base(groupId)}/suggestions?weekStart=${encodeURIComponent(weekStart)}`;
-    return this.request(url, { headers: this.headers(token) }, 'Kunne ikke hente forslag fra ukeplanen');
+  /** Planned meals from `from` (the user's today, yyyy-MM-dd) onward. Not tied to a week. */
+  getUpcomingMeals(groupId: number, from: string, token: string): Promise<UpcomingMeal[]> {
+    const url = `${this.base(groupId)}/meals?from=${encodeURIComponent(from)}`;
+    return this.request(url, { headers: this.headers(token) }, 'Kunne ikke hente planlagte måltider');
+  }
+
+  /** The picked meals' ingredients that are not on the list yet. */
+  getMealIngredients(groupId: number, mealPlanIds: number[], token: string): Promise<ShoppingSuggestion[]> {
+    const url = `${this.base(groupId)}/ingredients?mealPlanIds=${mealPlanIds.join(',')}`;
+    return this.request(url, { headers: this.headers(token) }, 'Kunne ikke hente ingrediensene');
   }
 }
 

@@ -5,7 +5,7 @@ import { odaService, type OdaStatus } from "@/lib/services/oda.service";
 import { OdaCartReview } from "./OdaCartReview";
 import { ShoppingList } from "./ShoppingList";
 import { UsualItems } from "./UsualItems";
-import { WeekSuggestions } from "./WeekSuggestions";
+import { MealIngredientsPicker } from "./MealIngredientsPicker";
 
 interface Props {
   groupId: number;
@@ -13,8 +13,8 @@ interface Props {
 }
 
 /**
- * The planner's Handleliste view (075 R1): the group's shopping list, with the week's
- * ingredients suggested below it. With Oda connected, the group creator also gets the
+ * The planner's Handleliste view (075 R1): the group's shopping list, with the planned
+ * meals below it to pick and add ingredients from. With Oda connected, the group creator also gets the
  * cart button and "Pleier å kjøpe" (076). Each part tells the others when it changed,
  * so an added item shows up on the list and leaves the suggestions.
  */
@@ -87,7 +87,7 @@ export function HandlelistePanel({ groupId, token }: Props) {
           )
         }
       />
-      <WeekSuggestions
+      <MealIngredientsPicker
         key={`suggestions-${groupId}`}
         groupId={groupId}
         token={token}

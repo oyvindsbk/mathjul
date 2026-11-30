@@ -39,35 +39,74 @@ public class ShoppingListController : GroupScopedController
             .ToList());
     }
 
-    // GET /api/groups/{groupId}/shopping-list/suggestions?weekStart=2026-11-30
+    private const int MaxUpcomingMeals = 100;
+    private const int MaxPickedMeals = 50;
+
+    // GET /api/groups/{groupId}/shopping-list/meals?from=2026-11-30
     /// <summary>
-    /// The ingredients of the meals planned in the week from <paramref name="weekStart"/>,
-    /// minus whatever is already on the list (075 R4).
+    /// Planned meals from <paramref name="from"/> (the client's today) onward, which the
+    /// user can pick to shop for (075 R4). Not tied to a week: the list is one ongoing list.
     /// </summary>
-    [HttpGet("suggestions")]
-    public async Task<ActionResult<ShoppingSuggestionsDto>> GetSuggestions(int groupId, [FromQuery] string? weekStart)
+    [HttpGet("meals")]
+    public async Task<ActionResult<List<UpcomingMealDto>>> GetUpcomingMeals(int groupId, [FromQuery] string? from)
     {
         var email = GetCallerEmail();
         if (email == null) return Unauthorized();
         if (!await IsGroupMemberAsync(groupId, email)) return NotMember();
 
-        if (!DateOnly.TryParseExact(weekStart, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
-            return BadRequest(new { error = "Ugyldig weekStart. Bruk yyyy-MM-dd." });
-        var end = start.AddDays(6);
+        // The client sends its own date, so "today" follows the user's time zone, not the server's.
+        if (!DateOnly.TryParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+            return BadRequest(new { error = "Ugyldig from. Bruk yyyy-MM-dd." });
+
+        var meals = await Db.MealPlans
+            .AsNoTracking()
+            .Where(p => p.GroupId == groupId && p.Date >= start)
+            .OrderBy(p => p.Date).ThenBy(p => p.Id)
+            .Take(MaxUpcomingMeals)
+            .Select(p => new UpcomingMealDto
+            {
+                MealPlanId = p.Id,
+                Date = p.Date.ToString("yyyy-MM-dd"),
+                Title = p.Recipe != null ? p.Recipe.Title
+                    : p.MatkasseRecipe != null ? p.MatkasseRecipe.Tittel
+                    : p.CustomTitle ?? "Uten navn",
+                HasIngredients = p.RecipeId != null,
+            })
+            .ToListAsync();
+
+        return Ok(meals);
+    }
+
+    // GET /api/groups/{groupId}/shopping-list/ingredients?mealPlanIds=12,15
+    /// <summary>
+    /// The ingredients of the picked meals (and their side dishes), merged, minus whatever
+    /// is already on the list (075 R4). Meals of other groups are ignored.
+    /// </summary>
+    [HttpGet("ingredients")]
+    public async Task<ActionResult<List<ShoppingSuggestionDto>>> GetMealIngredients(int groupId, [FromQuery] string? mealPlanIds)
+    {
+        var email = GetCallerEmail();
+        if (email == null) return Unauthorized();
+        if (!await IsGroupMemberAsync(groupId, email)) return NotMember();
+
+        var ids = (mealPlanIds ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => int.TryParse(s, out var id) ? id : (int?)null)
+            .ToList();
+        if (ids.Any(id => id == null)) return BadRequest(new { error = "Ugyldig mealPlanIds" });
+        var distinct = ids.Select(id => id!.Value).Distinct().ToList();
+        if (distinct.Count == 0) return Ok(new List<ShoppingSuggestionDto>());
+        if (distinct.Count > MaxPickedMeals) return BadRequest(new { error = $"Maks {MaxPickedMeals} måltider om gangen" });
 
         var plans = await Db.MealPlans
             .AsNoTracking()
-            .Where(p => p.GroupId == groupId && p.Date >= start && p.Date <= end)
+            .Where(p => p.GroupId == groupId && distinct.Contains(p.Id) && p.Recipe != null)
             .Include(p => p.Recipe).ThenInclude(r => r!.SideDishes).ThenInclude(sd => sd.SideDishRecipe)
-            .Include(p => p.MatkasseRecipe)
             .AsSplitQuery()
+            .OrderBy(p => p.Date).ThenBy(p => p.Id)
             .ToListAsync();
 
-        var meals = plans
-            .Select(p => p.Recipe == null
-                ? new WeekMeal(p.Date, p.MatkasseRecipe?.Tittel ?? p.CustomTitle ?? "Uten navn", false, [])
-                : new WeekMeal(p.Date, p.Recipe.Title, true, WeekIngredients.ForMeal(p.Recipe)))
-            .ToList();
+        var meals = plans.Select(p => new PickedMeal(p.Recipe!.Title, MealIngredients.ForMeal(p.Recipe))).ToList();
 
         var namesOnList = (await Db.ShoppingListItems
                 .AsNoTracking()
@@ -76,7 +115,7 @@ public class ShoppingListController : GroupScopedController
                 .ToListAsync())
             .ToHashSet();
 
-        return Ok(WeekIngredients.Build(start, meals, namesOnList));
+        return Ok(MealIngredients.Build(meals, namesOnList));
     }
 
     // POST /api/groups/{groupId}/shopping-list

@@ -23,8 +23,8 @@ async function mockGroupAndPlanner(page: Page) {
     })
   );
   await page.route(new RegExp(`${API}/api/groups/${GROUP_ID}/mealplans\\?`), (route) => route.fulfill({ json: [] }));
-  await page.route(new RegExp(`${API}/api/groups/${GROUP_ID}/shopping-list/suggestions\\?`), (route) =>
-    route.fulfill({ json: { weekStart: '2026-11-30', suggestions: [], withoutIngredients: [] } })
+  await page.route((url) => url.href.startsWith(`${API}/api/groups/${GROUP_ID}/shopping-list/meals?`), (route) =>
+    route.fulfill({ json: [] })
   );
 }
 
