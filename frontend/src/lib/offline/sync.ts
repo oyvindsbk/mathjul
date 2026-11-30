@@ -7,6 +7,9 @@
 import { appConfig } from '../config';
 import type { Recipe } from '../mock-data';
 import { recipeService, type OfflineManifestEntry } from '../services/recipe.service';
+import { groupsService } from '../services/groups.service';
+import { mealPlanService } from '../services/mealplan.service';
+import { matkasseService, type MatkasseRecipe } from '../services/matkasse.service';
 import { OFFLINE_IMAGE_CACHE } from './constants';
 import { isIndexedDbAvailable } from './db';
 import {
@@ -18,6 +21,14 @@ import {
   putRecipe,
   setMeta,
 } from './store';
+import {
+  deleteSnapshotsExcept,
+  listSnapshots,
+  plannerWindow,
+  putSnapshot,
+  snapshotKeys,
+  type MealPlanSnapshot,
+} from './snapshots';
 
 /** Automatic syncs run at most this often; a manual "Synk nå" ignores it. */
 export const SYNC_THROTTLE_MS = 15 * 60 * 1000;
@@ -102,13 +113,25 @@ async function runSync({ token, userId, force = false }: SyncOptions): Promise<S
 
     const { fetched, removed, failed } = await syncRecipes(manifest, token, ensureCurrent);
     await syncLikes(token, ensureCurrent);
-    const images = await syncImages(await listRecipes(), ensureCurrent);
+
+    // The planner step can fail on its own (074 R4): the recipes above are kept,
+    // and the failure is shown on the profile like any other sync error.
+    let plannerError: string | null = null;
+    try {
+      await syncPlanner(token, ensureCurrent);
+    } catch (error) {
+      if (error instanceof SyncCancelled) throw error;
+      plannerError = error instanceof Error ? error.message : String(error);
+    }
+
+    const images = await syncImages(await listRecipes(), await plannerImageUrls(), ensureCurrent);
 
     ensureCurrent();
+    const now = new Date().toISOString();
     await setMeta({
-      lastSyncAt: new Date().toISOString(),
+      lastSyncAt: now,
       imageQuotaExceeded: images.quotaExceeded,
-      lastSyncError: null,
+      lastSyncError: plannerError ? { message: `Ukeplanen ble ikke lagret: ${plannerError}`, at: now } : null,
     });
     await requestPersistenceOnce();
 
@@ -210,6 +233,76 @@ async function syncLikes(token: string, ensureCurrent: () => void): Promise<void
   }
 }
 
+// ── Planner ────────────────────────────────────────────────────────────────
+
+/**
+ * Stores the user's groups, and for each group the meal plans and matkasse
+ * recipes of the 4-week window (074 R4). Every snapshot is replaced; those of
+ * groups the user has left are deleted. Snapshots written before a failure
+ * are kept, so one failing group does not hide the others.
+ */
+async function syncPlanner(token: string, ensureCurrent: () => void): Promise<void> {
+  const range = plannerWindow();
+  const groups = await groupsService.fetchMyGroups(token);
+  ensureCurrent();
+  await putSnapshot(snapshotKeys.groups, groups);
+
+  const keep = new Set<string>([snapshotKeys.groups]);
+  const jobs: (() => Promise<void>)[] = [];
+  for (const group of groups) {
+    const groupKey = snapshotKeys.group(group.id);
+    const plansKey = snapshotKeys.mealPlans(group.id);
+    keep.add(groupKey).add(plansKey);
+    jobs.push(async () => {
+      const detail = await groupsService.fetchGroup(group.id, token);
+      ensureCurrent();
+      await putSnapshot(groupKey, detail);
+    });
+    jobs.push(async () => {
+      const plans = await mealPlanService.fetchMealPlans(group.id, range.from, range.to, token);
+      ensureCurrent();
+      await putSnapshot<MealPlanSnapshot>(plansKey, { from: range.from, to: range.to, plans });
+    });
+    for (const weekStart of range.weekStarts) {
+      const matkasseKey = snapshotKeys.matkasse(group.id, weekStart);
+      keep.add(matkasseKey);
+      jobs.push(async () => {
+        const recipes = await matkasseService.fetchMatkasseRecipes(group.id, weekStart, token);
+        ensureCurrent();
+        await putSnapshot(matkasseKey, recipes);
+      });
+    }
+  }
+
+  let firstError: unknown = null;
+  await runPool(jobs, CONCURRENCY, async (job) => {
+    try {
+      await job();
+    } catch (error) {
+      if (error instanceof SyncCancelled) throw error;
+      firstError ??= error;
+    }
+  });
+
+  ensureCurrent();
+  await deleteSnapshotsExcept(keep);
+  if (firstError) throw firstError;
+}
+
+/** Matkasse images in the stored snapshots. Meal-plan recipe images are already recipe images. */
+async function plannerImageUrls(): Promise<string[]> {
+  const urls: (string | null | undefined)[] = [];
+  for (const { data } of await listSnapshots()) {
+    if (Array.isArray(data)) {
+      // Matkasse snapshots are arrays of MatkasseRecipe; the groups snapshot has no images.
+      for (const item of data as Partial<MatkasseRecipe>[]) urls.push(item.imageUrl);
+    } else if (data && typeof data === 'object' && 'plans' in data) {
+      for (const plan of (data as MealPlanSnapshot).plans) urls.push(plan.matkasseRecipe?.imageUrl);
+    }
+  }
+  return urls.filter((u): u is string => typeof u === 'string' && isCacheableImageUrl(u));
+}
+
 // ── Images ─────────────────────────────────────────────────────────────────
 
 /**
@@ -240,17 +333,18 @@ function isQuotaError(error: unknown): boolean {
 }
 
 /**
- * Makes the image cache hold exactly the images of the stored recipes. Best
- * effort (R6): a failed image never fails the sync, and running out of quota
- * stops image caching but keeps the recipes.
+ * Makes the image cache hold exactly the images of the stored recipes and
+ * planner snapshots. Best effort (R6): a failed image never fails the sync,
+ * and running out of quota stops image caching but keeps the recipes.
  */
 async function syncImages(
   recipes: Recipe[],
+  extraUrls: string[],
   ensureCurrent: () => void,
 ): Promise<{ cached: number; quotaExceeded: boolean }> {
   if (typeof caches === 'undefined') return { cached: 0, quotaExceeded: false };
 
-  const wanted = new Set(recipes.flatMap(recipeImageUrls));
+  const wanted = new Set([...recipes.flatMap(recipeImageUrls), ...extraUrls]);
   const cache = await caches.open(OFFLINE_IMAGE_CACHE);
   const existing = new Set((await cache.keys()).map((request) => request.url));
 

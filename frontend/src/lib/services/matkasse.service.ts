@@ -29,6 +29,11 @@ export interface MatkasseFromImagesResponse {
 
 class MatkasseService {
   async getMatkasseRecipes(groupId: number, weekStart: string, token: string): Promise<MatkasseRecipe[]> {
+    return this.fetchMatkasseRecipes(groupId, weekStart, token);
+  }
+
+  /** The API call alone, without the offline fallback. The offline sync uses this. */
+  async fetchMatkasseRecipes(groupId: number, weekStart: string, token: string): Promise<MatkasseRecipe[]> {
     const url = new URL(`${appConfig.api.baseUrl}/api/matkasse`);
     url.searchParams.set('groupId', String(groupId));
     url.searchParams.set('weekStart', weekStart);

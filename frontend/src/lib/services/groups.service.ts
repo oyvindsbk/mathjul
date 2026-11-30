@@ -41,6 +41,11 @@ class GroupsService {
   }
 
   async getMyGroups(token?: string): Promise<GroupOption[]> {
+    return this.fetchMyGroups(token);
+  }
+
+  /** The API call alone, without the offline fallback. The offline sync uses this. */
+  async fetchMyGroups(token?: string): Promise<GroupOption[]> {
     const res = await apiFetch(`${this.baseUrl}/api/groups`, {
       headers: this.headers(token),
       credentials: 'include',
@@ -50,6 +55,11 @@ class GroupsService {
   }
 
   async getGroup(id: number, token?: string): Promise<GroupDetail> {
+    return this.fetchGroup(id, token);
+  }
+
+  /** The API call alone, without the offline fallback. The offline sync uses this. */
+  async fetchGroup(id: number, token?: string): Promise<GroupDetail> {
     const res = await apiFetch(`${this.baseUrl}/api/groups/${id}`, {
       headers: this.headers(token),
       credentials: 'include',

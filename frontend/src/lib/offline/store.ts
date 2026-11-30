@@ -17,6 +17,7 @@ import {
   isIndexedDbAvailable,
   META_STORE,
   RECIPES_STORE,
+  SNAPSHOTS_STORE,
 } from './db';
 
 const META_KEY = 'state';
@@ -95,6 +96,7 @@ export async function claimForUser(userId: number): Promise<boolean> {
 
   if (foreign || outdated) {
     await idbClear(RECIPES_STORE);
+    await idbClear(SNAPSHOTS_STORE);
     await deleteImageCache();
     await idbPut(META_STORE, { ...emptyMeta(), userId }, META_KEY);
     return true;

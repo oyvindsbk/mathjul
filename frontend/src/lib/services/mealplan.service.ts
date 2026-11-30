@@ -42,6 +42,11 @@ export interface MealPlanChanges {
 
 class MealPlanService {
   async getMealPlans(groupId: number, from: string, to: string, token: string): Promise<MealPlan[]> {
+    return this.fetchMealPlans(groupId, from, to, token);
+  }
+
+  /** The API call alone, without the offline fallback. The offline sync uses this. */
+  async fetchMealPlans(groupId: number, from: string, to: string, token: string): Promise<MealPlan[]> {
     const url = new URL(`${appConfig.api.baseUrl}/api/groups/${groupId}/mealplans`);
     url.searchParams.set('from', from);
     url.searchParams.set('to', to);
