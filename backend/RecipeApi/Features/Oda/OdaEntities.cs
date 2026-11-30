@@ -39,3 +39,23 @@ public class OdaClientRegistration
 
     public DateTime CreatedAt { get; set; }
 }
+
+/// <summary>
+/// A product the group chose for an item name (076 R8), so the same item is filled
+/// automatically next time. Deleted with the connection (R5).
+/// </summary>
+public class OdaProductChoice
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+
+    /// <summary><see cref="ShoppingList.IngredientNames.Normalize"/> of the list item's name.</summary>
+    public string NormalizedName { get; set; } = string.Empty;
+
+    public long ProductId { get; set; }
+
+    /// <summary>Shown in the review, and read for the pack size (R9).</summary>
+    public string ProductName { get; set; } = string.Empty;
+
+    public DateTime UpdatedAt { get; set; }
+}

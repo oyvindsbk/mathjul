@@ -452,12 +452,18 @@ public sealed class OdaConnectionEndpointTests : IDisposable
     public async Task Disconnect_RevokesAtOdaAndDeletesTheConnection()
     {
         await ConnectAsync();
+        _ctx.Db.OdaProductChoices.AddRange(
+            new OdaProductChoice { GroupId = _ctx.GroupId, NormalizedName = "melk", ProductId = 1, ProductName = "Melk" },
+            new OdaProductChoice { GroupId = _ctx.OtherGroupId, NormalizedName = "melk", ProductId = 1, ProductName = "Melk" });
+        await _ctx.Db.SaveChangesAsync();
 
         var result = await Controller().Disconnect(_ctx.GroupId, default);
 
         Assert.IsType<NoContentResult>(result);
         Assert.Equal(["plain-refresh"], _oauth.Revoked);
         Assert.Empty(_ctx.Db.OdaConnections);
+        // The group's remembered products go too (R5); another group's stay.
+        Assert.Equal([_ctx.OtherGroupId], _ctx.Db.OdaProductChoices.Select(c => c.GroupId));
     }
 
     [Fact]

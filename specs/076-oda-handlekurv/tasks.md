@@ -14,7 +14,7 @@
   - Typed DTOs for the tool results.
   - Tests with a fake MCP endpoint.
   - Gate: build and test.
-- [ ] Task 3: Matching and filling the cart (R7–R12).
+- [x] Task 3: Matching and filling the cart (R7–R12).
   - `OdaMatcher` (pure): the rules, whole-word checks, size parsing and pack count.
   - `OdaProductChoice` with a migration, and the `i-kurv` status.
   - `POST /oda/cart/preview` and `POST /oda/cart` (one fill per group at a time, 429 handling).

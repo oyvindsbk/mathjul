@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using RecipeApi.Features.ShoppingList;
 using RecipeApi.Infrastructure;
 
 namespace RecipeApi.Features.Oda;
@@ -19,7 +18,7 @@ public class OdaController(
     OdaClientStore clients,
     IOdaOAuthClient oauth,
     OdaPendingLogins pendingLogins,
-    ILogger<OdaController> logger) : GroupScopedController(db)
+    ILogger<OdaController> logger) : OdaGroupController(db)
 {
     // GET /api/groups/{groupId}/oda
     [HttpGet]
@@ -29,7 +28,7 @@ public class OdaController(
         if (email == null) return Unauthorized();
         if (!await IsGroupMemberAsync(groupId, email)) return NotMember();
 
-        var owner = await LoadOwnerAsync(groupId);
+        var creator = await LoadCreatorAsync(groupId);
         var connection = await Db.OdaConnections.AsNoTracking().FirstOrDefaultAsync(c => c.GroupId == groupId);
         string? connectedByName = null;
         if (connection != null)
@@ -47,7 +46,7 @@ public class OdaController(
             ConnectedByName = connectedByName,
             ConnectedAt = connection?.ConnectedAt,
             NeedsReconnect = connection?.NeedsReconnect ?? false,
-            CanManage = owner?.Email == email,
+            CanManage = creator?.Email == email,
         });
     }
 
@@ -57,10 +56,7 @@ public class OdaController(
     {
         var email = GetCallerEmail();
         if (email == null) return Unauthorized();
-        if (!await IsGroupMemberAsync(groupId, email)) return NotMember();
-
-        var owner = await LoadOwnerAsync(groupId);
-        if (owner == null || owner.Email != email) return NotCreator();
+        if (await RequireCreatorAsync(groupId, email) is { } denied) return denied;
         if (!settings.IsConfigured(protector))
             return StatusCode(503, new { error = "Oda-koblingen er ikke satt opp på denne serveren." });
 
@@ -76,7 +72,8 @@ public class OdaController(
             return StatusCode(502, new { error = "Kunne ikke registrere mathjul hos Oda. Prøv igjen senere." });
         }
 
-        var (state, challenge) = pendingLogins.Start(groupId, owner.Id);
+        var creator = (await LoadCreatorAsync(groupId))!;
+        var (state, challenge) = pendingLogins.Start(groupId, creator.Id);
         return Ok(new OdaConnectDto { AuthorizeUrl = oauth.BuildAuthorizeUrl(client, redirectUri, state, challenge) });
     }
 
@@ -86,10 +83,7 @@ public class OdaController(
     {
         var email = GetCallerEmail();
         if (email == null) return Unauthorized();
-        if (!await IsGroupMemberAsync(groupId, email)) return NotMember();
-
-        var owner = await LoadOwnerAsync(groupId);
-        if (owner == null || owner.Email != email) return NotCreator();
+        if (await RequireCreatorAsync(groupId, email) is { } denied) return denied;
 
         var connection = await Db.OdaConnections.FirstOrDefaultAsync(c => c.GroupId == groupId, ct);
         if (connection == null) return NoContent();
@@ -98,6 +92,7 @@ public class OdaController(
 
         // Everything stored for the connection goes (spec R3, R5; terms s.4.4).
         Db.OdaConnections.Remove(connection);
+        Db.OdaProductChoices.RemoveRange(Db.OdaProductChoices.Where(c => c.GroupId == groupId));
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }
@@ -117,16 +112,6 @@ public class OdaController(
         }
     }
 
-    private Task<OwnerInfo?> LoadOwnerAsync(int groupId) =>
-        Db.Groups
-            .Where(g => g.Id == groupId)
-            .Select(g => new OwnerInfo(g.OwnerId, g.Owner.Email))
-            .FirstOrDefaultAsync();
-
-    private ObjectResult NotCreator() =>
-        StatusCode(403, new { error = "Bare den som opprettet gruppen kan styre Oda-koblingen" });
-
-    private sealed record OwnerInfo(int Id, string Email);
 }
 
 public class OdaStatusDto

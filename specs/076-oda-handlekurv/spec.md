@@ -42,7 +42,7 @@ The Handleliste (075) says what to buy, but ordering from Oda still means search
 ### Fill the cart (Handleliste)
 - **R6** For the group creator, with Oda connected, the Handleliste shows "Legg i Oda-handlekurven" when there are open items. It opens a review that matches every open item to an Oda product.
 - **R7** Matching, per item, in this order:
-  1. **Remembered:** the group chose a product for this normalized name before, and it is available. Used as is.
+  1. **Remembered:** the group chose a product for this normalized name before. Used as is, without a search; if it has become unavailable, Oda says so when it is added (R11).
   2. **Usual item:** one of `likely_to_buy` whose name contains the item's normalized name as a whole word. Used, and marked "automatisk".
   3. **Search:** `product_search` for the item name. The first available hit whose name contains the item name as a whole word is used and marked "automatisk". Otherwise the item is **uncertain**, with the top 5 available hits to pick from.
   4. Nothing found: **ikke funnet**, and the item is left out.

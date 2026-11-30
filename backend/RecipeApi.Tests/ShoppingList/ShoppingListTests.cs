@@ -205,7 +205,7 @@ public sealed class ShoppingListControllerTests : IDisposable
     [Fact]
     public async Task Get_InvalidStatus_IsBadRequest()
     {
-        var result = await Controller().GetShoppingList(_ctx.GroupId, "i-kurv");
+        var result = await Controller().GetShoppingList(_ctx.GroupId, "bestilt");
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
@@ -243,7 +243,7 @@ public sealed class ShoppingListControllerTests : IDisposable
     {
         var item = Seed(_ctx.GroupId, "Melk");
 
-        var result = await Controller().UpdateItem(_ctx.GroupId, item.Id, new UpdateShoppingListItemRequest { Status = "i-kurv" });
+        var result = await Controller().UpdateItem(_ctx.GroupId, item.Id, new UpdateShoppingListItemRequest { Status = "bestilt" });
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }

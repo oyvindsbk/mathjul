@@ -33,6 +33,7 @@ public class RecipeDbContext : DbContext
     public DbSet<ShoppingListItem> ShoppingListItems { get; set; }
     public DbSet<OdaConnection> OdaConnections { get; set; }
     public DbSet<OdaClientRegistration> OdaClientRegistrations { get; set; }
+    public DbSet<OdaProductChoice> OdaProductChoices { get; set; }
     public DbSet<FeatureColumn> FeatureColumns { get; set; }
     public DbSet<FeatureCard> FeatureCards { get; set; }
     public DbSet<HeftyMesterskapetCompetition> HeftyMesterskapetCompetitions { get; set; }
@@ -337,6 +338,18 @@ public class RecipeDbContext : DbContext
             entity.HasOne<Group>()
                   .WithOne()
                   .HasForeignKey<OdaConnection>(e => e.GroupId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OdaProductChoice>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.NormalizedName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ProductName).IsRequired().HasMaxLength(300);
+            entity.HasIndex(e => new { e.GroupId, e.NormalizedName }).IsUnique();
+            entity.HasOne<Group>()
+                  .WithMany()
+                  .HasForeignKey(e => e.GroupId)
                   .OnDelete(DeleteBehavior.Cascade);
         });
 

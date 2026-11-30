@@ -202,12 +202,12 @@ public class ShoppingListController : GroupScopedController
         if (email == null) return Unauthorized();
         if (!await IsGroupMemberAsync(groupId, email)) return NotMember();
 
-        // Only bought items may be cleared in bulk; wiping the open list in one call is too easy to do by mistake.
-        if (status != ShoppingListStatuses.Bought)
-            return BadRequest(new { error = $"Kun status '{ShoppingListStatuses.Bought}' kan tømmes" });
+        // Only bought (or sent-to-cart) items may be cleared in bulk; wiping the open list in one call is too easy to do by mistake.
+        if (status == null || !ShoppingListStatuses.Clearable.Contains(status))
+            return BadRequest(new { error = $"Kun status {string.Join(" eller ", ShoppingListStatuses.Clearable.Select(s => $"'{s}'"))} kan tømmes" });
 
         var bought = await Db.ShoppingListItems
-            .Where(i => i.GroupId == groupId && i.Status == ShoppingListStatuses.Bought)
+            .Where(i => i.GroupId == groupId && i.Status == status)
             .ToListAsync();
         Db.ShoppingListItems.RemoveRange(bought);
         await Db.SaveChangesAsync();
