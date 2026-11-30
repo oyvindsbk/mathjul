@@ -1511,6 +1511,34 @@ public class RecipesController : ControllerBase
         return NoContent();
     }
 
+    // ── Offline sync ───────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Every recipe the caller may see, reduced to what the offline sync needs in order
+    /// to diff against its local copy: id, last change and main image. Step images live
+    /// in a JSON column and would force the whole blob to materialise, so the client
+    /// reads them from the detail payload it fetches for new or changed recipes instead.
+    /// </summary>
+    [HttpGet("offline-manifest")]
+    public async Task<ActionResult<List<OfflineManifestEntryDto>>> GetOfflineManifest()
+    {
+        var callerEmail = GetCallerEmail();
+        if (callerEmail == null)
+            return Unauthorized(new { message = "Authentication required" });
+
+        var entries = await ApplyVisibilityFilter(_context.Recipes.AsNoTracking(), callerEmail)
+            .OrderBy(r => r.Id)
+            .Select(r => new OfflineManifestEntryDto
+            {
+                Id = r.Id,
+                UpdatedAt = r.UpdatedAt,
+                ImageUrl = r.ImageUrl
+            })
+            .ToListAsync();
+
+        return Ok(entries);
+    }
+
     // ── Like / Favourite endpoints ─────────────────────────────────────────
 
     [HttpGet("newest")]
@@ -1802,6 +1830,14 @@ public class RecipeRefDto
 {
     public int Id { get; set; }
     public string Title { get; set; } = string.Empty;
+    public string? ImageUrl { get; set; }
+}
+
+/// <summary>One row of /api/recipes/offline-manifest.</summary>
+public class OfflineManifestEntryDto
+{
+    public int Id { get; set; }
+    public DateTime UpdatedAt { get; set; }
     public string? ImageUrl { get; set; }
 }
 

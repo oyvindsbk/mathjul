@@ -57,7 +57,7 @@ The wrapper is written by hand (about 80 lines, `src/lib/offline/db.ts`) with pr
 Cache Storage bucket: `recipe-images-offline`.
 
 ### API Changes
-- **New:** `GET /api/recipes/offline-manifest` returns `[{ id: number, updatedAt: string, imageUrls: string[] }]` for every recipe visible to the caller. It uses `ApplyVisibilityFilter` and requires authorization. `imageUrls` holds the main image plus step images, so the client can manage the image cache without fetching every detail. The query must be cheap: project only the needed columns, with no `Include` of groups or members. If step image URLs live inside JSON columns and are expensive to project, return only `ImageUrl` and take the step images from the detail payload instead. Decide this during implementation and note the choice in plan.md.
+- **New:** `GET /api/recipes/offline-manifest` returns `[{ id: number, updatedAt: string, imageUrl: string | null }]`, ordered by id, for every recipe visible to the caller. It uses `ApplyVisibilityFilter` and returns 401 without a caller email. *Decided in Task 1:* step image URLs live in the `InstructionSteps` / `InstructionSections` JSON columns, and projecting them would materialise the whole blob for every recipe. So the manifest carries only the main image, and the client reads step images from the detail payload of each new or changed recipe.
 - Detail content comes from the existing `GET /api/recipes/{id}`. No bulk endpoint, because incremental sync keeps request counts low after the first run.
 
 ### UI Changes
@@ -93,5 +93,4 @@ src/components/OfflineSync.tsx # mounted in (app)/layout.tsx; no UI
 - Selective "only these recipes" downloads. All visible recipes are synced.
 
 ## Open Questions
-- Are step image URLs cheap to read server-side for the manifest (see API Changes)? To be decided in Task 1 by inspecting the `Recipe` model.
 - What happens if the store reaches the device quota? Proposal: catch `QuotaExceededError`, stop caching images (recipe JSON is small), and show a warning in the profile section. To be confirmed during Task 3.

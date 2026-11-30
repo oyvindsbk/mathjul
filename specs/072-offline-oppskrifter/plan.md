@@ -20,4 +20,6 @@ Recipe data is stored explicitly on the client instead of relying on HTTP cachin
 - **Storage eviction on iOS Safari** (evicts after about 7 days without a visit unless the app is installed to the home screen). Mitigation: `storage.persist()`. Document in the profile section that installing to the home screen gives the most reliable offline use.
 - **`GetRecipeById` writes to the database** (ingredient-id backfill) on first read. A full sync touches all old recipes once. This is acceptable and idempotent, but expect a one-time burst of writes.
 - **Blob CORS not configured in an environment**, so image fetches fail. Mitigation: image caching is best-effort and never fails the recipe sync. Verify `corsAllowedOrigins` in Task 9.
+- **`updatedAt` does not cover everything in the detail payload.** Likes, group names, owner display name, and side-dish titles can change without bumping the recipe's `updatedAt`, so offline copies of those fields can be stale until the recipe is opened online (write-through, R5). This is acceptable for reading a recipe.
+- **Seeded and dev recipes have relative image URLs** (`/api/placeholder/300/200`). The image cache must only fetch absolute `https:` URLs and skip everything else (Task 3).
 - **Stale service worker.** Users keep the old SW until `UpdatePrompt` reloads. That is acceptable, because the old SW keeps working as before.
