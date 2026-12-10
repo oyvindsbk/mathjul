@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using RecipeApi.Features.Auth;
 using RecipeApi.Features.Recipes;
+using RecipeApi.Features.Recipes.MentionTagging;
 using RecipeApi.Infrastructure;
 
 namespace RecipeApi.Tests.Recipes;
@@ -48,6 +49,9 @@ public sealed class RecipeTestContext : IDisposable
     /// <summary>The blob storage mock handed to every created controller.</summary>
     public Mock<IBlobStorageService> BlobStorage { get; } = new();
 
+    /// <summary>The tagger handed to every created controller. Tagging is off unless a test replaces it.</summary>
+    public IIngredientMentionTagger MentionTagger { get; set; } = new DisabledIngredientMentionTagger();
+
     public RecipeTestContext()
     {
         var options = new DbContextOptionsBuilder<RecipeDbContext>()
@@ -87,6 +91,7 @@ public sealed class RecipeTestContext : IDisposable
             Db,
             ImageProcessor.Object,
             UrlProcessor.Object,
+            MentionTagger,
             BlobStorage.Object,
             adminService.Object,
             configuration ?? new ConfigurationBuilder().Build(),

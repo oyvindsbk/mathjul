@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecipeApi.Features.Auth;
 using RecipeApi.Features.Groups;
+using RecipeApi.Features.Recipes.MentionTagging;
 using RecipeApi.Infrastructure;
 
 namespace RecipeApi.Features.Recipes;
@@ -20,6 +21,7 @@ public class RecipesController : ControllerBase
     private readonly RecipeDbContext _context;
     private readonly IRecipeImageProcessor _imageProcessor;
     private readonly IRecipeUrlProcessor _urlProcessor;
+    private readonly IIngredientMentionTagger _mentionTagger;
     private readonly IBlobStorageService _blobStorage;
     private readonly IAdminService _adminService;
     private readonly IConfiguration _configuration;
@@ -29,6 +31,7 @@ public class RecipesController : ControllerBase
         RecipeDbContext context,
         IRecipeImageProcessor imageProcessor,
         IRecipeUrlProcessor urlProcessor,
+        IIngredientMentionTagger mentionTagger,
         IBlobStorageService blobStorage,
         IAdminService adminService,
         IConfiguration configuration,
@@ -37,6 +40,7 @@ public class RecipesController : ControllerBase
         _context = context;
         _imageProcessor = imageProcessor;
         _urlProcessor = urlProcessor;
+        _mentionTagger = mentionTagger;
         _blobStorage = blobStorage;
         _adminService = adminService;
         _configuration = configuration;
@@ -408,6 +412,36 @@ public class RecipesController : ControllerBase
         return Ok(categories);
     }
 
+    /// <summary>
+    /// Proposes ingredient mentions for a recipe as it currently stands in the form.
+    /// Takes the content rather than a recipe id, and stores nothing: the author
+    /// reviews the result and saves it themselves.
+    /// </summary>
+    [HttpPost("tag-ingredients")]
+    [RequestSizeLimit(512 * 1024)]
+    public async Task<ActionResult<TagIngredientsResponse>> TagIngredients(
+        [FromBody] TagIngredientsRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!request.IsWithinLimits())
+            return BadRequest("The recipe is too large to tag.");
+
+        var result = await _mentionTagger.TagInPlaceAsync(
+            request.Ingredients,
+            request.IngredientSections,
+            request.InstructionSteps,
+            request.InstructionSections,
+            cancellationToken);
+
+        return Ok(new TagIngredientsResponse
+        {
+            InstructionSteps = request.InstructionSteps,
+            InstructionSections = request.InstructionSections,
+            AddedCount = result.AddedCount,
+            Available = result.Available
+        });
+    }
+
     [HttpPost("from-image")]
     [RequestSizeLimit(10 * 1024 * 1024)] // 10MB
     public async Task<ActionResult<RecipeExtractionResponse>> ExtractRecipeFromImage(IFormFile image)
@@ -457,6 +491,7 @@ public class RecipesController : ControllerBase
         var extracted = MapToExtractedResponse(result.Recipe!);
         extracted.MainImageUrl = mainImageUrl;
         extracted.SourceImageUrls = await UploadSourceImagesAsync([image]);
+        await TagExtractedAsync(extracted);
 
         return Ok(new RecipeExtractionResponse { Success = true, ExtractedRecipe = extracted });
     }
@@ -511,6 +546,7 @@ public class RecipesController : ControllerBase
         var extracted = MapToExtractedResponse(result.Recipe!);
         extracted.MainImageUrl = mainImageUrl;
         extracted.SourceImageUrls = await UploadSourceImagesAsync(images);
+        await TagExtractedAsync(extracted);
 
         return Ok(new RecipeExtractionResponse { Success = true, ExtractedRecipe = extracted });
     }
@@ -584,6 +620,9 @@ public class RecipesController : ControllerBase
         extracted.MainImageUrl = mainImageUrl;
         extracted.SourceImageUrls = await UploadSourceImagesAsync(images);
 
+        await SendEventAsync("{\"stage\":\"tagging_ingredients\"}");
+        await TagExtractedAsync(extracted);
+
         var payload = System.Text.Json.JsonSerializer.Serialize(new RecipeExtractionResponse { Success = true, ExtractedRecipe = extracted },
             new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
         await SendEventAsync($"{{\"stage\":\"done\",\"result\":{payload}}}");
@@ -652,6 +691,9 @@ public class RecipesController : ControllerBase
         extractedFromUrl.SourceUrl = request.Url;
         extractedFromUrl.MainImageUrl = result.MainImageUrl;
 
+        await SendEventAsync("{\"stage\":\"tagging_ingredients\"}");
+        await TagExtractedAsync(extractedFromUrl);
+
         var payload = System.Text.Json.JsonSerializer.Serialize(new RecipeExtractionResponse { Success = true, ExtractedRecipe = extractedFromUrl },
             new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
         await SendEventAsync($"{{\"stage\":\"done\",\"result\":{payload}}}");
@@ -686,6 +728,7 @@ public class RecipesController : ControllerBase
         var extractedFromUrl = MapToExtractedResponse(result.Recipe!);
         extractedFromUrl.SourceUrl = request.Url;
         extractedFromUrl.MainImageUrl = result.MainImageUrl;
+        await TagExtractedAsync(extractedFromUrl);
 
         return Ok(new RecipeExtractionResponse
         {
@@ -1779,14 +1822,23 @@ public class RecipesController : ControllerBase
         }
     }
 
+    private Task TagExtractedAsync(ExtractedRecipeResponse extracted) =>
+        _mentionTagger.TagInPlaceAsync(
+            extracted.Ingredients,
+            extracted.IngredientSections,
+            extracted.InstructionSteps,
+            extracted.InstructionSections,
+            HttpContext.RequestAborted);
+
     private static ExtractedRecipeResponse MapToExtractedResponse(ExtractedRecipeDto dto) => new()
     {
         Title = dto.Title,
         Description = dto.Description,
-        // The extraction DTO has no ids and no mentions (see the spec's Out of Scope);
-        // ids are minted when the extracted recipe is saved.
+        // Ids are minted here rather than at save time, so the tagger's mentions have
+        // something to bind to. Save keeps the ids it is sent.
         Ingredients = dto.Ingredients.Select(i => new StructuredIngredientDto
         {
+            Id = RecipeIngredientIds.NewId(),
             Quantity = i.Quantity,
             Unit = i.Unit,
             Name = i.Name
@@ -1795,7 +1847,7 @@ public class RecipesController : ControllerBase
         IngredientSections = dto.IngredientSections.Select(s => new IngredientSectionDto
         {
             Heading = s.Heading,
-            Ingredients = s.Ingredients.Select(i => new StructuredIngredientDto { Quantity = i.Quantity, Unit = i.Unit, Name = i.Name }).ToList()
+            Ingredients = s.Ingredients.Select(i => new StructuredIngredientDto { Id = RecipeIngredientIds.NewId(), Quantity = i.Quantity, Unit = i.Unit, Name = i.Name }).ToList()
         }).ToList(),
         InstructionSections = dto.InstructionSections.Select(s => new InstructionSectionDto
         {
