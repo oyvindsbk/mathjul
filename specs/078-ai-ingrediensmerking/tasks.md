@@ -10,8 +10,8 @@
 
 - [x] **Task 4: Tag on upload.** Mint ingredient ids in the extraction response (via `RecipeIngredientIds`), run the tagger on all five extraction endpoints, and report the `tagging_ingredients` stage on the two streaming ones. Update the 046 "no ids and no mentions" comment in `MapToExtractedResponse`. Test that a mocked tagger's mentions appear in the extraction response and that the ids survive `save-extracted`. Verify: `dotnet build`, `dotnet test`.
 
-- [ ] **Task 5: Frontend service + upload stage label.** `tagIngredients()` in `recipe.service.ts` (typed, no `any`), and the "Merker ingredienser i stegene…" label for the new stage in `last-opp-oppskrift/page.tsx`. Verify: lint, `tsc --noEmit`, build.
+- [x] **Task 5: Frontend service + upload stage label.** `tagIngredients()` in `recipe.service.ts` (typed, no `any`), and the "Merker ingredienser i stegene…" label for the new stage in `last-opp-oppskrift/page.tsx`. Verify: lint, `tsc --noEmit`, build.
 
-- [ ] **Task 6: "Merk ingredienser" button in `RecipeForm`.** Button in the instructions header (disabled without ingredients or steps), busy state that locks step editing, writing the result into `formData`, a status line for the three outcomes, and Angre restoring the pre-press snapshot, dismissed on the next step edit. No save call. Verify: lint, `tsc --noEmit`, build.
+- [x] **Task 6: "Merk ingredienser" button in `RecipeForm`.** Button in the instructions header (disabled without ingredients or steps), busy state that locks step editing, writing the result into `formData`, a status line for the three outcomes, and Angre restoring the pre-press snapshot, dismissed on the next step edit. No save call. Verify: lint, `tsc --noEmit`, build.
 
 - [ ] **Task 7: E2E.** Playwright in `frontend/tests/e2e/`, with `/api/recipes/tag-ingredients` mocked via `page.route`. On the edit page, pressing the button shows mention chips and the status line, and no PUT is sent. Angre restores the original steps. Save then persists the mentions. On upload, an extraction response carrying mentions shows them in the review form. Verify: `npx playwright test` for the new spec.

@@ -191,6 +191,7 @@ export default function UploadRecipe() {
     fetching_url: 'Henter nettsiden...',
     classifying: 'Foreslår kategorier...',
     downloading_image: 'Laster ned bilde...',
+    tagging_ingredients: 'Merker ingredienser i stegene...',
   };
 
   const handleExtractFromImage = async () => {

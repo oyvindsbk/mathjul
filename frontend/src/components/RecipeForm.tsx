@@ -25,6 +25,7 @@ import { MentionPicker, filterIngredients, handlePickerKey, optionId } from '@/c
 import { PAN_PRESETS, findPreset, groupedPresets, presetVolume, type PanPreset } from '@/lib/pan-size';
 import { StepText } from '@/components/StepText';
 import { useMentions } from '@/hooks/useMentions';
+import { useIngredientTagging } from '@/hooks/useIngredientTagging';
 import { parseQuantityInput, toFractionString } from '@/lib/fraction';
 
 interface RecipeFormProps {
@@ -585,6 +586,8 @@ export default function RecipeForm({
   // showing an empty picker. Ids the server did send are kept verbatim — that is
   // what keeps existing mentions bound.
   const [formData, setFormData] = useState<RecipeFormData>(() => withIngredientIds(initialData));
+
+  const tagging = useIngredientTagging(formData, setFormData);
 
   // Derived from the stored shape and dimensions rather than held in state, so
   // the highlighted chip can never disagree with what a save would post.
@@ -1422,10 +1425,20 @@ export default function RecipeForm({
           <label className="block text-sm font-medium">
             Instruksjoner
           </label>
+          <button
+            type="button"
+            onClick={tagging.run}
+            disabled={!tagging.canRun}
+            title="La AI merke ingrediensene i stegene. Ingenting lagres før du lagrer selv."
+            className="ml-auto mr-3 px-3 py-1 text-xs rounded-lg border border-blue-600 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {tagging.isRunning ? 'Merker...' : 'Merk ingredienser'}
+          </button>
           {usingSectionedInstructions ? (
             <button
               type="button"
               onClick={handleRemoveInstructionSections}
+              disabled={tagging.isRunning}
               className="text-xs text-gray-500 hover:text-red-600 underline"
             >
               Fjern seksjoner
@@ -1434,6 +1447,7 @@ export default function RecipeForm({
             <button
               type="button"
               onClick={handleAddInstructionSection}
+              disabled={tagging.isRunning}
               className="text-xs text-blue-600 hover:text-blue-800 underline"
             >
               + Legg til seksjon
@@ -1441,6 +1455,21 @@ export default function RecipeForm({
           )}
         </div>
 
+        <div role="status" className="text-sm text-gray-600 dark:text-gray-400">
+          {tagging.message && (
+            <p className="mb-2">
+              {tagging.message}
+              {tagging.undo && (
+                <button type="button" onClick={tagging.undo} className="ml-3 text-blue-600 hover:text-blue-800 underline">
+                  Angre
+                </button>
+              )}
+            </p>
+          )}
+        </div>
+
+        {/* Locked while tagging, so the reply cannot overwrite what is being typed. */}
+        <fieldset disabled={tagging.isRunning} className={tagging.isRunning ? 'pointer-events-none opacity-60' : undefined}>
         {usingSectionedInstructions ? (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSectionStepDragEnd}>
             <div className="space-y-4">
@@ -1538,6 +1567,7 @@ export default function RecipeForm({
             </button>
           </div>
         )}
+        </fieldset>
       </div>
 
       {/* Tips */}
@@ -1697,7 +1727,7 @@ export default function RecipeForm({
         )}
         <button
           onClick={handleSubmit}
-          disabled={isSaving || hasInvalidQuantity || missingPan}
+          disabled={isSaving || tagging.isRunning || hasInvalidQuantity || missingPan}
           title={hasInvalidQuantity ? 'Rett opp ugyldig mengde før du lagrer.' : undefined}
           className="flex-1 px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed font-medium"
         >
