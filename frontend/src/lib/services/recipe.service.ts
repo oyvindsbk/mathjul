@@ -60,6 +60,19 @@ export interface RecipeFormData {
   sourceImageUrls?: string[];
 }
 
+export type TagIngredientsInput = Pick<
+  RecipeFormData,
+  'ingredients' | 'ingredientSections' | 'instructionSteps' | 'instructionSections'
+>;
+
+export interface TagIngredientsResult {
+  instructionSteps: InstructionStep[];
+  instructionSections: InstructionSection[];
+  addedCount: number;
+  /** False when tagging could not run; the steps are then as they were sent. */
+  available: boolean;
+}
+
 /**
  * The public share payload, as the API sends it. Deliberately narrower than
  * `Recipe`: no email, likes, groups, or visibility.
@@ -365,6 +378,21 @@ class RecipeService {
       throw new Error(message ?? `Failed to update recipe: ${response.statusText}`);
     }
 
+    return await response.json();
+  }
+
+  /**
+   * Ask the AI to tag the ingredients named in the steps. Takes the form's content
+   * rather than a recipe id and saves nothing.
+   */
+  async tagIngredients(input: TagIngredientsInput, token?: string): Promise<TagIngredientsResult> {
+    const response = await this.fetchWithBody(
+      `${appConfig.api.baseUrl}/api/recipes/tag-ingredients`,
+      'POST',
+      input,
+      token
+    );
+    if (!response.ok) throw new Error(`Failed to tag ingredients: ${response.statusText}`);
     return await response.json();
   }
 

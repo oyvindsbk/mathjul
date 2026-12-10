@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using RecipeApi.Features.Auth;
 using RecipeApi.Features.Recipes;
+using RecipeApi.Features.Recipes.MentionTagging;
 using RecipeApi.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -128,6 +129,17 @@ if (!string.IsNullOrEmpty(aiEndpoint) && !string.IsNullOrEmpty(aiApiKey))
     builder.Services.AddScoped<IRecipeUrlProcessor, RecipeUrlProcessor>();
 else
     builder.Services.AddScoped<IRecipeUrlProcessor, DisabledRecipeUrlProcessor>();
+
+// Tagging ingredients in instruction steps uses the same text model as URL extraction.
+if (!string.IsNullOrEmpty(aiEndpoint) && !string.IsNullOrEmpty(aiApiKey))
+{
+    builder.Services.AddScoped<IMentionTagModel, AzureMentionTagModel>();
+    builder.Services.AddScoped<IIngredientMentionTagger, IngredientMentionTagger>();
+}
+else
+{
+    builder.Services.AddScoped<IIngredientMentionTagger, DisabledIngredientMentionTagger>();
+}
 
 // Jev category classification: enabled when an API key is present, disabled otherwise.
 // Without a key the extraction still succeeds -- the user just picks categories by hand.
