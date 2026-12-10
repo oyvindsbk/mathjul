@@ -16,10 +16,10 @@ Spec 046 made mentions possible but left them entirely manual, and explicitly pu
 ### Tagging rules (shared by both entry points)
 - The tagger looks at every instruction step (flat and sectioned) and every ingredient (flat and sectioned), and proposes mentions for phrases in the step text that refer to one of the recipe's ingredients.
 - **The AI never rewrites step text.** It only names phrases that already occur verbatim in a step; the server replaces those phrases with tokens. A proposed phrase that does not occur in the step, overlaps an existing token, or points at an unknown ingredient is dropped.
-- **Display mode:**
-  - `full` only when the phrase states the ingredient's **whole** amount ("1 stk løk", "2 dl melk"). The server verifies that the phrase contains the ingredient's quantity; otherwise the proposal is downgraded to `name`.
-  - A phrase with a **partial** amount ("halvparten av smøret", "50 g av sukkeret" when the list says 100 g) is never tagged `full`, because the mention would then render the full amount and be wrong.
-  - `name` only when the phrase equals the ingredient's name, case-insensitively ("løk" → `løk`). Inflected forms ("løken", "smøret") are **not** tagged, because a name mention renders the list name and would turn "Fres løken" into "Fres løk". See Open Questions.
+- **Display mode** is decided by the server from the phrase, never by the model. A mention replaces the words it covers with either the name or "amount unit name", so a phrase is accepted only if it already reads as one of those:
+  - `full` when the phrase is exactly the ingredient's whole amount, unit and name ("1 stk løk", "2 dl melk"; "stk" may be left out, as in "2 egg"). Anything else ("halve løk", "50 g sukker" when the list says 100 g) is dropped.
+  - `name` when the phrase equals the ingredient's name, case-insensitively. If the ingredient's whole amount and unit stand right before it, the mention grows to cover them and becomes `full`.
+  - Inflected forms ("løken", "smøret") are **not** tagged, because a name mention renders the list name and would turn "Fres løken" into "Fres løk". See Open Questions.
 - **Existing mentions are kept untouched.** Running the tagger on a step that already has mentions only adds new ones.
 - At most one mention per ingredient per step (the first occurrence), so a step isn't cluttered with repeats.
 - Running the tagger twice gives no new mentions the second time.
@@ -27,7 +27,7 @@ Spec 046 made mentions possible but left them entirely manual, and explicitly pu
 
 ### Upload
 - After extraction (image, multi-image and URL, including URL imports answered from JSON-LD without the text model), the extraction response carries ingredient ids and tagged steps.
-- The streaming endpoints report a stage (`tagging-ingredients`), so the progress UI can say "Merker ingredienser i stegene…".
+- The streaming endpoints report a stage (`tagging_ingredients`), so the progress UI can say "Merker ingredienser i stegene…".
 - The recipe still lands in the review form unsaved, exactly as today. The author can remove any mention before saving.
 
 ### Recipe form button
@@ -50,8 +50,8 @@ No changes. Mentions use the 046 shapes (`InstructionStep.Text` with `@[n]` toke
 **New `Features/Recipes/MentionTagging/`:**
 
 - `IIngredientMentionTagger.TagAsync(ingredients, steps, ct) → MentionTaggingResult` — `ingredients` carry ids; `steps` are `InstructionStep`s (text + existing mentions); the result holds the new steps and an `AddedCount`.
-- `IngredientMentionTagger` — calls the text model (`AiFoundry:TextModelName`, same client setup as `RecipeUrlProcessor`, JSON response format). The prompt sends ingredients and steps with **short integer indexes**, not GUIDs, and asks for `{"tags":[{"step":0,"phrase":"1 stk løk","ingredient":2,"display":"full"}]}`. Existing tokens are shown to the model as `@[n]` with an instruction to skip them.
-- `MentionTagApplier` — pure and deterministic, the only code that edits step text: maps indexes to ids, finds the phrase, rejects overlaps, applies the display-mode checks above, enforces one-per-ingredient-per-step, inserts the token, renumbers tokens densely in text order (the same invariant `useMentions.normalize` holds on the client), and sets `FallbackName` to the ingredient's name.
+- `IngredientMentionTagger` — calls the text model (`AiFoundry:TextModelName`, same client setup as `RecipeUrlProcessor`, JSON response format). The prompt sends ingredients and steps with **short integer indexes**, not GUIDs, and asks for `{"tags":[{"step":0,"phrase":"1 stk løk","ingredient":2}]}`. Existing tokens are shown to the model as `@[n]` with an instruction to skip them.
+- `MentionTagApplier` — pure and deterministic, the only code that edits step text: maps indexes to ids, finds the phrase, rejects overlaps, applies the display-mode rules above, enforces one-per-ingredient-per-step, inserts the token, renumbers tokens densely in text order (the same invariant `useMentions.normalize` holds on the client), and sets `FallbackName` to the ingredient's name.
 - `DisabledIngredientMentionTagger` — registered when `AiFoundry` is not configured, like `DisabledRecipeUrlProcessor`. Returns steps unchanged.
 
 **Extraction pipeline:** the extraction endpoints in `RecipesController` (`from-image`, `from-images`, `from-images/stream`, `from-url`, `from-url/stream`) mint ingredient ids in `MapToExtractedResponse` (via `RecipeIngredientIds`) and then call the tagger once on the mapped response. `save-extracted` already preserves client-sent ids, so the minted ids survive the save.
@@ -68,7 +68,7 @@ No changes. Mentions use the 046 shapes (`InstructionStep.Text` with `@[n]` toke
 
 - `RecipeForm.tsx`: the "Merk ingredienser" button in the instructions header, the status line + Angre, and a pre-press snapshot of `instructionSteps` / `instructionSections`. Step DnD ids are kept, since the number of steps does not change.
 - `recipe.service.ts`: `tagIngredients(formData) → { instructionSteps, instructionSections, addedCount, available }`.
-- Upload progress (`last-opp-oppskrift/page.tsx`): label for the `tagging-ingredients` stage.
+- Upload progress (`last-opp-oppskrift/page.tsx`): label for the `tagging_ingredients` stage.
 - `useMentions` is stateless (derives from the `step` prop), so steps replaced from outside render correctly without changes.
 
 ## Out of Scope
