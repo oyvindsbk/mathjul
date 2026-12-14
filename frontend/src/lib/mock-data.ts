@@ -52,8 +52,8 @@ export interface IngredientMention {
   /** "full" (amount + unit + name) or "name" (name only). */
   display: MentionDisplay;
   /**
-   * The author's own wording for a "name" mention ("gjæren" for the ingredient
-   * "gjær"), shown instead of the ingredient's name. Absent shows the name.
+   * The author's own wording ("mel" for the ingredient "hvetemel"), shown instead
+   * of the ingredient's name, after the amount when "full". Absent shows the name.
    */
   label?: string | null;
 }

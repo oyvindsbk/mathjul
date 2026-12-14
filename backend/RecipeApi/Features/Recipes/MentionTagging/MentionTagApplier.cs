@@ -13,10 +13,13 @@ public sealed record MentionApplyResult(List<InstructionStep> Steps, int AddedCo
 /// Turns proposed phrases into mention tokens. This is the only code that edits step
 /// text during tagging, and it trusts nothing in a proposal.
 ///
-/// A mention renders as either "amount unit name" or a name, replacing the words it
-/// covers. The first only fits a phrase that already reads exactly that way. The second
-/// shows the words as the step wrote them (the mention's label), so any wording is safe
-/// to cover as long as it plausibly names the ingredient.
+/// A tagged ingredient shows its whole amount, so only places that use the whole amount
+/// are tagged: not "1 dl mel" or "resten av melet" when the list says 15 dl. Each
+/// ingredient is tagged once in a recipe, where it is first used, so a later step does
+/// not read as if more should be added.
+///
+/// The name shown is the step's own wording (the mention's label), so any wording is
+/// safe to cover as long as it plausibly names the ingredient.
 /// </summary>
 public static partial class MentionTagApplier
 {
@@ -30,6 +33,14 @@ public static partial class MentionTagApplier
     };
 
     private const int MaxLabelWords = 4;
+
+    /// <summary>An amount with a unit right before the word, possibly with one word between.</summary>
+    [GeneratedRegex(@"\d\s*(?:dl|l|ml|cl|g|kg|ts|ss|stk|klype|pk)\b\.?(?:\s+\p{L}+)?\s+$", RegexOptions.IgnoreCase)]
+    private static partial Regex OtherAmount();
+
+    /// <summary>Wording that says only some of the ingredient is meant.</summary>
+    [GeneratedRegex(@"\b(?:litt|av|halve|halv|mer|ekstra|resten|resterende)\s+$", RegexOptions.IgnoreCase)]
+    private static partial Regex PartOfIt();
 
     [GeneratedRegex(@"\p{L}{3,}")]
     private static partial Regex Words();
@@ -50,9 +61,15 @@ public static partial class MentionTagApplier
         var result = new List<InstructionStep>(steps.Count);
         var added = 0;
 
+        // Across the whole recipe, including what the author has already tagged.
+        var mentioned = steps
+            .SelectMany(s => s.Mentions)
+            .Select(m => m.IngredientId)
+            .ToHashSet();
+
         for (var i = 0; i < steps.Count; i++)
         {
-            var (step, count) = ApplyToStep(ingredients, steps[i], byStep[i]);
+            var (step, count) = ApplyToStep(ingredients, steps[i], byStep[i], mentioned);
             result.Add(step);
             added += count;
         }
@@ -63,7 +80,8 @@ public static partial class MentionTagApplier
     private static (InstructionStep Step, int Added) ApplyToStep(
         IReadOnlyList<StructuredIngredient> ingredients,
         InstructionStep step,
-        IEnumerable<MentionProposal> proposals)
+        IEnumerable<MentionProposal> proposals,
+        HashSet<string> mentioned)
     {
         var text = step.Text;
 
@@ -71,11 +89,6 @@ public static partial class MentionTagApplier
         var spans = TokenPattern().Matches(text)
             .Select(m => new Span(m.Index, m.Index + m.Length, Existing(step, m)))
             .ToList();
-
-        var mentioned = spans
-            .Where(s => s.Mention != null)
-            .Select(s => s.Mention!.IngredientId)
-            .ToHashSet();
 
         var added = 0;
 
@@ -128,16 +141,21 @@ public static partial class MentionTagApplier
             if (!IsWordBounded(text, start, end))
                 continue;
 
-            var full = isWholeAmount;
+            // The words naming the ingredient, exactly as the step wrote them.
+            var written = text[at..end];
 
-            if (isName && AmountStart(text[..start], ingredient) is { } amountStart)
+            if (isWholeAmount)
+            {
+                if (DanglingNumber().IsMatch(text[..start]))
+                    continue;
+            }
+            else if (AmountStart(text[..start], ingredient) is { } amountStart)
             {
                 // The author wrote the whole amount before the name. Cover it too, or
                 // the step would keep a number that does not follow the portions.
                 start = amountStart;
-                full = true;
             }
-            else if (!isName && DanglingNumber().IsMatch(text[..start]))
+            else if (IsPartial(text[..start]))
             {
                 continue;
             }
@@ -145,15 +163,14 @@ public static partial class MentionTagApplier
             if (taken.Any(s => start < s.End && end > s.Start))
                 continue;
 
-            // Exactly as the step wrote it, so the step keeps its wording and capitals.
-            var written = text[at..(at + phrase.Length)];
+            var full = ingredient.Quantity != null;
 
             return new Span(start, end, new IngredientMention
             {
                 IngredientId = ingredient.Id!,
                 FallbackName = name,
                 Display = full ? "full" : "name",
-                Label = full || written == name ? null : written
+                Label = isWholeAmount ? null : LabelFor(written, name, full)
             });
         }
 
@@ -185,6 +202,25 @@ public static partial class MentionTagApplier
 
         return words
             .Any(word => nameWords.Any(n => n.Contains(word) || word.Contains(n)));
+    }
+
+    private static bool IsPartial(string before) =>
+        DanglingNumber().IsMatch(before) || OtherAmount().IsMatch(before) || PartOfIt().IsMatch(before);
+
+    private static string? LabelFor(string written, string name, bool afterAmount)
+    {
+        if (!afterAmount)
+            return written == name ? null : written;
+
+        // "50 g gjær", not "50 g gjæren": an inflected form reads wrong after an amount.
+        var isInflection = written.StartsWith(name, StringComparison.OrdinalIgnoreCase)
+            && written.Length - name.Length <= 3;
+        if (isInflection)
+            return null;
+
+        // The amount now opens the sentence, so the word no longer needs its capital.
+        var label = char.ToLower(written[0]) + written[1..];
+        return label == name ? null : label;
     }
 
     private static bool IsWordBounded(string text, int start, int end)

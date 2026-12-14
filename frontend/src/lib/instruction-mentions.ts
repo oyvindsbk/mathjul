@@ -57,9 +57,10 @@ function mentionText(
     quantityType
   );
   // A label is the step's own wording, so it is shown as written; the ingredient
-  // still decides what the mention is bound to.
-  if (display === "name") return label || name;
-  return [qtyUnit, name].filter(Boolean).join(" ");
+  // still decides the amount.
+  const shown = label || name;
+  if (display === "name") return shown;
+  return [qtyUnit, shown].filter(Boolean).join(" ");
 }
 
 /**

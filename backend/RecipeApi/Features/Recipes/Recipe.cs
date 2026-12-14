@@ -50,8 +50,8 @@ public class IngredientMention
     public string Display { get; set; } = "full";
 
     /// <summary>
-    /// The author's own wording for a "name" mention ("gjæren" for the ingredient
-    /// "gjær"), shown instead of the ingredient's name so the step reads as written.
+    /// The author's own wording ("mel" for the ingredient "hvetemel"), shown instead
+    /// of the ingredient's name, after the amount when <see cref="Display"/> is "full".
     /// Null means the ingredient's name is shown.
     /// </summary>
     public string? Label { get; set; }

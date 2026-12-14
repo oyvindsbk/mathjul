@@ -21,7 +21,7 @@ interface TagRequest {
 }
 
 const TAGGED_TEXT = 'Ha i @[0].';
-/** The step's own wording, which a name-only mention shows instead of the ingredient's name. */
+/** The step's own wording, which a mention shows after the amount instead of the ingredient's name. */
 const LABEL = 'ordlyden i steget';
 
 /** Opens the edit form with a stubbed tagger, recording every attempt to save. */
@@ -35,7 +35,7 @@ async function openEditForm(page: Page, available = true) {
   });
   await page.route(`${API}/api/recipes/tag-ingredients`, (route) => {
     const { ingredients, instructionSteps, instructionSections } = route.request().postDataJSON() as TagRequest;
-    const mention = { ingredientId: ingredients[0].id, fallbackName: ingredients[0].name, display: 'name', label: LABEL };
+    const mention = { ingredientId: ingredients[0].id, fallbackName: ingredients[0].name, display: 'full', label: LABEL };
     return route.fulfill({
       json: {
         instructionSteps: available
@@ -63,7 +63,7 @@ test.describe('Merk ingredienser', () => {
     await expect(page.getByText('La til 1 ingrediens i 1 steg')).toBeVisible();
     await expect(step).toHaveValue(TAGGED_TEXT);
     await expect(page.getByTestId('mention-chips-1')).toBeVisible();
-    await expect(page.getByTestId('instruction-preview-1')).toContainText(`Ha i ${LABEL}.`);
+    await expect(page.getByTestId('instruction-preview-1')).toContainText(new RegExp(`Ha i \\d.* ${LABEL}\\.`));
     expect(saves).toHaveLength(0);
 
     await page.getByRole('button', { name: 'Angre' }).click();

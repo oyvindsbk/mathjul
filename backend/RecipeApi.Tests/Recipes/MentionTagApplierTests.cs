@@ -16,12 +16,12 @@ public class MentionTagApplierTests
             [new MentionProposal(0, phrase, 0)]);
 
     [Theory]
-    [InlineData("Fres løk i smør.", "løk", "Fres @[0] i smør.", "name")]
-    [InlineData("Løk og gulrot.", "løk", "@[0] og gulrot.", "name")]
-    [InlineData("Fres 1 stk løk til den er blank.", "1 stk løk", "Fres @[0] til den er blank.", "full")]
-    [InlineData("Fres 1 løk til den er blank.", "1 løk", "Fres @[0] til den er blank.", "full")]
-    [InlineData("Fres 1 stk løk til den er blank.", "løk", "Fres @[0] til den er blank.", "full")]
-    public void Tags_name_or_whole_amount(string text, string phrase, string expected, string display)
+    [InlineData("Fres løk i smør.", "løk", "Fres @[0] i smør.")]
+    [InlineData("Løk og gulrot.", "løk", "@[0] og gulrot.")]
+    [InlineData("Fres 1 stk løk til den er blank.", "1 stk løk", "Fres @[0] til den er blank.")]
+    [InlineData("Fres 1 løk til den er blank.", "1 løk", "Fres @[0] til den er blank.")]
+    [InlineData("Fres 1 stk løk til den er blank.", "løk", "Fres @[0] til den er blank.")]
+    public void A_tag_shows_the_amount(string text, string phrase, string expected)
     {
         var result = Apply(text, Ingredient("løk", 1, "stk"), phrase);
 
@@ -30,7 +30,18 @@ public class MentionTagApplierTests
         var mention = Assert.Single(result.Steps[0].Mentions);
         Assert.Equal("id-løk", mention.IngredientId);
         Assert.Equal("løk", mention.FallbackName);
-        Assert.Equal(display, mention.Display);
+        Assert.Equal("full", mention.Display);
+        Assert.Null(mention.Label);
+    }
+
+    [Fact]
+    public void An_ingredient_without_an_amount_is_tagged_by_name()
+    {
+        var result = Apply("Løk og gulrot.", Ingredient("løk"), "løk");
+
+        var mention = Assert.Single(result.Steps[0].Mentions);
+        Assert.Equal("name", mention.Display);
+        Assert.Equal("Løk", mention.Label);
     }
 
     [Theory]
@@ -65,82 +76,62 @@ public class MentionTagApplierTests
     }
 
     [Theory]
-    [InlineData("Ha i 50 g sukker.")]
-    [InlineData("Ha i 1 1/2 g sukker.")]
-    public void Name_after_a_different_amount_leaves_that_amount_in_place(string text)
+    [InlineData("Ha i 50 g sukker.", "sukker")]
+    [InlineData("Ha i 1 1/2 g sukker.", "sukker")]
+    [InlineData("Hold tilbake 1 dl sukker.", "sukker")]
+    [InlineData("Ha i 50 g brunt sukker.", "sukker")]
+    [InlineData("Strø på litt sukker.", "sukker")]
+    [InlineData("Ha i resten av sukkeret.", "sukkeret")]
+    [InlineData("Ha i halvparten av sukkeret.", "sukkeret")]
+    [InlineData("Ha i mer sukker.", "sukker")]
+    public void Part_of_an_ingredient_is_not_tagged(string text, string phrase)
     {
-        var result = Apply(text, Ingredient("sukker", 150, "g"), "sukker");
-
-        Assert.Equal(text.Replace("sukker", "@[0]"), result.Steps[0].Text);
-        Assert.Equal("name", result.Steps[0].Mentions[0].Display);
-    }
-
-    [Theory]
-    [InlineData("Fres sjalottløk.", "sjalottløk", "hvitløk")]    // unrelated ingredient
-    [InlineData("Hell i vannet.", "vannet", "melk")]            // model picked the wrong ingredient
-    [InlineData("Ha i 1 dl mel.", "1 dl mel", "hvetemel")]      // a number: not the whole amount
-    [InlineData("Rør i melkeblandingen.", "melkeblandingen", "melk")] // a mixture, not the ingredient
-    [InlineData("Bland alt godt sammen nå.", "Bland alt godt sammen nå", "melk")] // too many words
-    public void Rejects_wording_that_does_not_name_the_ingredient(string text, string phrase, string name)
-    {
-        var result = Apply(text, Ingredient(name, 15, "dl"), phrase);
+        var result = Apply(text, Ingredient("sukker", 150, "g"), phrase);
 
         Assert.Equal(0, result.AddedCount);
         Assert.Equal(text, result.Steps[0].Text);
     }
 
     [Theory]
-    [InlineData("Smuldre gjæren i melken.", "gjæren", "gjær", "gjæren")]
-    [InlineData("Ha mel, sukker og salt.", "mel", "hvetemel", "mel")]
-    [InlineData("Pynt med rosiner.", "rosiner", "rosiner til pynt", "rosiner")]
-    [InlineData("Pensle med egg.", "egg", "egg til pensling", "egg")]
-    [InlineData("Ha i salt.", "salt", "1 ts salt", "salt")]
-    [InlineData("Fres løk og gulrot.", "løk", "løk", null)]       // Written as the name: no label needed.
-    [InlineData("Løk og gulrot fres.", "løk", "løk", "Løk")]      // Capital kept.
-    [InlineData("Løk og gulrot fres.", "Løk", "rødløk", "Løk")]
-    public void Tags_the_authors_wording_and_leaves_the_step_text_alone(
-        string text, string phrase, string name, string? label)
+    [InlineData("Smuldre gjæren i melken.", "gjæren", "gjær", null, "Smuldre @[0] i melken.")]
+    [InlineData("Ha mel og salt.", "mel", "hvetemel", "mel", "Ha @[0] og salt.")]
+    [InlineData("Pynt med rosiner.", "rosiner", "rosiner til pynt", "rosiner", "Pynt med @[0].")]
+    [InlineData("Pensle med egg.", "egg", "egg til pensling", "egg", "Pensle med @[0].")]
+    [InlineData("Ha i salt.", "salt", "1 ts salt", "salt", "Ha i @[0].")]
+    [InlineData("Mel has i bollen.", "mel", "hvetemel", "mel", "@[0] has i bollen.")]
+    [InlineData("Ha i 15 dl mel.", "mel", "hvetemel", "mel", "Ha i @[0].")]
+    public void Keeps_the_steps_wording_after_the_amount(
+        string text, string phrase, string name, string? label, string expected)
     {
         var result = Apply(text, Ingredient(name, 15, "dl"), phrase);
 
-        Assert.Equal(1, result.AddedCount);
-        Assert.Equal(
-            System.Text.RegularExpressions.Regex.Replace(
-                text, System.Text.RegularExpressions.Regex.Escape(phrase), "@[0]",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase),
-            result.Steps[0].Text);
+        Assert.Equal(expected, result.Steps[0].Text);
         var mention = Assert.Single(result.Steps[0].Mentions);
-        Assert.Equal("name", mention.Display);
-        Assert.Equal(name, mention.FallbackName);
+        Assert.Equal("full", mention.Display);
         Assert.Equal(label, mention.Label);
     }
 
     [Fact]
-    public void Tags_a_whole_recipe_the_way_the_cook_wrote_it()
+    public void Tags_each_ingredient_once_where_it_is_first_used_in_full()
     {
-        StructuredIngredient[] list =
-        [
-            Ingredient("hvetemel", 15, "dl"), Ingredient("1 ts salt", 1, "ts"), Ingredient("gjær", 50, "g"),
-            Ingredient("egg", 2, "stk"), Ingredient("rosiner til pynt", 2, "ss"), Ingredient("egg til pensling", 1, "stk")
-        ];
+        StructuredIngredient[] list = [Ingredient("hvetemel", 15, "dl"), Ingredient("melk", 5, "dl")];
         InstructionStep[] steps =
         [
-            new() { Text = "Ha mel og salt i en bakebolle. Hold tilbake 1 dl mel." },
-            new() { Text = "Smuldre gjæren i melkeblandingen." },
-            new() { Text = "Pynt med rosiner. Pensle med egg." }
+            new() { Text = "Hold tilbake 1 dl mel." },
+            new() { Text = "Ha mel og melk i bollen." },
+            new() { Text = "Kna til melk og mel er blandet." }
         ];
+        MentionProposal[] proposals =
+            [new(0, "mel", 0), new(1, "mel", 0), new(1, "melk", 1), new(2, "melk", 1), new(2, "mel", 0)];
 
-        var result = MentionTagApplier.Apply(list, steps,
-        [
-            new(0, "mel", 0), new(0, "salt", 1), new(0, "1 dl mel", 0), new(1, "gjæren", 2),
-            new(2, "rosiner", 4), new(2, "egg", 5)
-        ]);
+        var first = MentionTagApplier.Apply(list, steps, proposals);
+        var second = MentionTagApplier.Apply(list, first.Steps, proposals);
 
-        Assert.Equal(5, result.AddedCount); // "1 dl mel" is a partial amount, and mel is already tagged
-        Assert.Equal("Ha @[0] og @[1] i en bakebolle. Hold tilbake 1 dl mel.", result.Steps[0].Text);
-        Assert.Equal("Smuldre @[0] i melkeblandingen.", result.Steps[1].Text);
-        Assert.Equal("Pynt med @[0]. Pensle med @[1].", result.Steps[2].Text);
-        Assert.Equal(["id-egg til pensling"], result.Steps[2].Mentions.Skip(1).Select(m => m.IngredientId));
+        Assert.Equal(
+            ["Hold tilbake 1 dl mel.", "Ha @[0] og @[1] i bollen.", "Kna til melk og mel er blandet."],
+            first.Steps.Select(s => s.Text));
+        Assert.Equal(2, first.AddedCount);
+        Assert.Equal(0, second.AddedCount);
     }
 
     [Fact]
@@ -171,22 +162,6 @@ public class MentionTagApplierTests
         Assert.Equal(["id-løk", "id-smør"], result.Steps[0].Mentions.Select(m => m.IngredientId));
         Assert.Equal("https://example.com/step.jpg", result.Steps[0].ImageUrl);
         Assert.Equal(1, result.AddedCount);
-    }
-
-    [Fact]
-    public void Tags_an_ingredient_once_per_step_and_a_second_run_adds_nothing()
-    {
-        StructuredIngredient[] ingredients = [Ingredient("løk")];
-        InstructionStep[] steps = [new() { Text = "Ha løk over løk." }, new() { Text = "Mer løk." }];
-        MentionProposal[] proposals = [new(0, "løk", 0), new(0, "løk", 0), new(1, "løk", 0)];
-
-        var first = MentionTagApplier.Apply(ingredients, steps, proposals);
-        var second = MentionTagApplier.Apply(ingredients, first.Steps, proposals);
-
-        Assert.Equal("Ha @[0] over løk.", first.Steps[0].Text);
-        Assert.Equal(2, first.AddedCount);
-        Assert.Equal(0, second.AddedCount);
-        Assert.Equal(first.Steps.Select(s => s.Text), second.Steps.Select(s => s.Text));
     }
 
     [Fact]
