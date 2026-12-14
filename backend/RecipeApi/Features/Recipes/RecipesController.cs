@@ -1933,6 +1933,8 @@ public class IngredientMentionDto
     public string FallbackName { get; set; } = string.Empty;
     /// <summary>"full" (amount + unit + name) or "name" (name only).</summary>
     public string Display { get; set; } = "full";
+    /// <summary>The author's own wording, shown instead of the ingredient's name. Null shows the name.</summary>
+    public string? Label { get; set; }
 }
 
 public class IngredientSectionDto

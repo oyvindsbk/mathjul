@@ -28,7 +28,8 @@ public static class RecipeMentionMapping
     {
         IngredientId = mention.IngredientId,
         FallbackName = mention.FallbackName,
-        Display = mention.Display
+        Display = mention.Display,
+        Label = mention.Label
     };
 
     /// <summary>
@@ -57,6 +58,7 @@ public static class RecipeMentionMapping
     {
         IngredientId = dto.IngredientId,
         FallbackName = dto.FallbackName,
-        Display = string.IsNullOrWhiteSpace(dto.Display) ? "full" : dto.Display
+        Display = string.IsNullOrWhiteSpace(dto.Display) ? "full" : dto.Display,
+        Label = string.IsNullOrWhiteSpace(dto.Label) ? null : dto.Label
     };
 }

@@ -51,6 +51,11 @@ export interface IngredientMention {
   fallbackName: string;
   /** "full" (amount + unit + name) or "name" (name only). */
   display: MentionDisplay;
+  /**
+   * The author's own wording ("mel" for the ingredient "hvetemel"), shown instead
+   * of the ingredient's name, after the amount when "full". Absent shows the name.
+   */
+  label?: string | null;
 }
 
 export interface InstructionStep {
