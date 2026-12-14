@@ -13,9 +13,10 @@ public sealed record MentionApplyResult(List<InstructionStep> Steps, int AddedCo
 /// Turns proposed phrases into mention tokens. This is the only code that edits step
 /// text during tagging, and it trusts nothing in a proposal.
 ///
-/// A mention renders as either the ingredient's name or "amount unit name", replacing
-/// the words it covers. So a phrase is only accepted when it already reads as one of
-/// those two; anything else would silently delete words from the step.
+/// A mention renders as either "amount unit name" or a name, replacing the words it
+/// covers. The first only fits a phrase that already reads exactly that way. The second
+/// shows the words as the step wrote them (the mention's label), so any wording is safe
+/// to cover as long as it plausibly names the ingredient.
 /// </summary>
 public static partial class MentionTagApplier
 {
@@ -27,6 +28,11 @@ public static partial class MentionTagApplier
         ['½'] = 0.5m, ['¼'] = 0.25m, ['¾'] = 0.75m,
         ['⅓'] = 1m / 3, ['⅔'] = 2m / 3, ['⅛'] = 0.125m
     };
+
+    private const int MaxLabelWords = 4;
+
+    [GeneratedRegex(@"\p{L}{3,}")]
+    private static partial Regex Words();
 
     [GeneratedRegex(@"@\[(\d+)\]")]
     private static partial Regex TokenPattern();
@@ -108,7 +114,8 @@ public static partial class MentionTagApplier
             return null;
 
         var isName = phrase.Equals(name, StringComparison.OrdinalIgnoreCase);
-        if (!isName && !IsWholeAmount(phrase, ingredient))
+        var isWholeAmount = !isName && IsWholeAmount(phrase, ingredient);
+        if (!isName && !isWholeAmount && !IsPlausibleLabel(phrase, name))
             return null;
 
         for (var at = text.IndexOf(phrase, StringComparison.OrdinalIgnoreCase);
@@ -121,7 +128,7 @@ public static partial class MentionTagApplier
             if (!IsWordBounded(text, start, end))
                 continue;
 
-            var full = !isName;
+            var full = isWholeAmount;
 
             if (isName && AmountStart(text[..start], ingredient) is { } amountStart)
             {
@@ -138,15 +145,46 @@ public static partial class MentionTagApplier
             if (taken.Any(s => start < s.End && end > s.Start))
                 continue;
 
+            // Exactly as the step wrote it, so the step keeps its wording and capitals.
+            var written = text[at..(at + phrase.Length)];
+
             return new Span(start, end, new IngredientMention
             {
                 IngredientId = ingredient.Id!,
                 FallbackName = name,
-                Display = full ? "full" : "name"
+                Display = full ? "full" : "name",
+                Label = full || written == name ? null : written
             });
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="phrase"/> can stand as the author's wording for an
+    /// ingredient called <paramref name="name"/>. Deliberately loose about form
+    /// ("gjæren", "mel" for "hvetemel", "rosiner" for "rosiner til pynt") but not about
+    /// meaning: some word must contain, or be contained in, a word of the name, so a
+    /// model that picks the wrong ingredient is turned down rather than believed.
+    /// </summary>
+    private static bool IsPlausibleLabel(string phrase, string name)
+    {
+        if (phrase.Any(char.IsDigit)
+            || phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > MaxLabelWords)
+        {
+            return false;
+        }
+
+        var nameWords = Words().Matches(name).Select(m => m.Value.ToLowerInvariant()).ToList();
+
+        var words = Words().Matches(phrase).Select(m => m.Value.ToLowerInvariant()).ToList();
+
+        // "melkeblandingen" contains "melk" but is something else by then.
+        if (words.Any(w => w.Contains("blanding")) && !nameWords.Any(n => n.Contains("blanding")))
+            return false;
+
+        return words
+            .Any(word => nameWords.Any(n => n.Contains(word) || word.Contains(n)));
     }
 
     private static bool IsWordBounded(string text, int start, int end)

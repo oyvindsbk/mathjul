@@ -18,8 +18,8 @@ Spec 046 made mentions possible but left them entirely manual, and explicitly pu
 - **The AI never rewrites step text.** It only names phrases that already occur verbatim in a step; the server replaces those phrases with tokens. A proposed phrase that does not occur in the step, overlaps an existing token, or points at an unknown ingredient is dropped.
 - **Display mode** is decided by the server from the phrase, never by the model. A mention replaces the words it covers with either the name or "amount unit name", so a phrase is accepted only if it already reads as one of those:
   - `full` when the phrase is exactly the ingredient's whole amount, unit and name ("1 stk løk", "2 dl melk"; "stk" may be left out, as in "2 egg"). Anything else ("halve løk", "50 g sukker" when the list says 100 g) is dropped.
-  - `name` when the phrase equals the ingredient's name, case-insensitively. If the ingredient's whole amount and unit stand right before it, the mention grows to cover them and becomes `full`.
-  - Inflected forms ("løken", "smøret") are **not** tagged, because a name mention renders the list name and would turn "Fres løken" into "Fres løk". See Open Questions.
+  - `name` otherwise, when the phrase plausibly names the ingredient: it has no digits, at most four words, and some word contains or is contained in a word of the ingredient's name ("gjæren" for "gjær", "mel" for "hvetemel", "rosiner" for "rosiner til pynt"). Mixtures ("melkeblandingen") are excluded. If the ingredient's whole amount and unit stand right before the exact name, the mention grows to cover them and becomes `full`.
+  - The words as the step wrote them are stored as the mention's `label` and shown in name display, so tagging never changes a step's wording or capitals.
 - **Existing mentions are kept untouched.** Running the tagger on a step that already has mentions only adds new ones.
 - At most one mention per ingredient per step (the first occurrence), so a step isn't cluttered with repeats.
 - Running the tagger twice gives no new mentions the second time.
@@ -43,7 +43,7 @@ Spec 046 made mentions possible but left them entirely manual, and explicitly pu
 
 ### Data Model
 
-No changes. Mentions use the 046 shapes (`InstructionStep.Text` with `@[n]` tokens + `Mentions`). No migration.
+Mentions use the 046 shapes (`InstructionStep.Text` with `@[n]` tokens + `Mentions`), plus an optional `IngredientMention.Label`. No migration.
 
 ### Backend
 
@@ -74,11 +74,10 @@ No changes. Mentions use the 046 shapes (`InstructionStep.Text` with `@[n]` toke
 ## Out of Scope
 
 - A batch job that tags every existing recipe in the database. The button covers existing recipes one at a time, with a human reviewing.
-- Tagging inflected forms by also storing a per-mention display text (see Open Questions).
 - Tagging in tips, descriptions or section headings.
 - Per-mention accept/reject UI. The existing chips already let the author remove individual mentions.
 - Changing the extraction prompt's four JSON exemplars. Tagging is a separate pass, so the extraction prompt is untouched.
 
 ## Open Questions
 
-- **Inflected forms ("løken", "smøret").** As specified, these stay untagged, so no step's wording changes. Tagging them would need a 046 data model change: a per-mention display override that renders the author's word but still scales/follows the ingredient. Recommendation: ship without, and revisit once we see how much is left untagged.
+None. Inflected and differently worded ingredients were first left untagged; on a real recipe that missed about half of them, so `IngredientMention` gained the optional `label` (no migration, since mentions are stored as JSON).

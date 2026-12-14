@@ -51,6 +51,11 @@ export interface IngredientMention {
   fallbackName: string;
   /** "full" (amount + unit + name) or "name" (name only). */
   display: MentionDisplay;
+  /**
+   * The author's own wording for a "name" mention ("gjæren" for the ingredient
+   * "gjær"), shown instead of the ingredient's name. Absent shows the name.
+   */
+  label?: string | null;
 }
 
 export interface InstructionStep {

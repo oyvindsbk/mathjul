@@ -45,6 +45,7 @@ export function indexIngredients(
 function mentionText(
   ingredient: StructuredIngredient,
   display: string,
+  label: string | null | undefined,
   baseServings: number | null | undefined,
   desiredServings: number,
   quantityType?: string
@@ -55,7 +56,9 @@ function mentionText(
     desiredServings,
     quantityType
   );
-  if (display === "name") return name;
+  // A label is the step's own wording, so it is shown as written; the ingredient
+  // still decides what the mention is bound to.
+  if (display === "name") return label || name;
   return [qtyUnit, name].filter(Boolean).join(" ");
 }
 
@@ -97,13 +100,14 @@ export function resolveStepSegments(
             text: mentionText(
               ingredient,
               mention.display,
+              mention.label,
               baseServings,
               desiredServings,
               quantityType
             ),
             resolved: true,
           }
-        : { kind: "mention", text: mention.fallbackName ?? "", resolved: false }
+        : { kind: "mention", text: mention.label || mention.fallbackName || "", resolved: false }
     );
 
     cursor = match.index + match[0].length;

@@ -48,6 +48,13 @@ public class IngredientMention
 
     /// <summary>"full" (amount + unit + name) or "name" (name only).</summary>
     public string Display { get; set; } = "full";
+
+    /// <summary>
+    /// The author's own wording for a "name" mention ("gjæren" for the ingredient
+    /// "gjær"), shown instead of the ingredient's name so the step reads as written.
+    /// Null means the ingredient's name is shown.
+    /// </summary>
+    public string? Label { get; set; }
 }
 
 public class InstructionStep
