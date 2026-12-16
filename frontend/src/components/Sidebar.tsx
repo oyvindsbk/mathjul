@@ -23,6 +23,7 @@ const mainNavLinks = [
   { href: "/profil", label: "Min side", testId: "nav-min-side" },
   { href: "/ukesplanlegger", label: "Ukesplanlegger", testId: "nav-ukesplanlegger" },
   { href: "/snurr-mathjulet", label: "Snurr mathjulet", testId: "nav-snurr" },
+  { href: "/takeaway", label: "Takeaway", testId: "nav-takeaway" },
   { href: "/last-opp-oppskrift", label: "Last opp oppskrift", testId: "nav-upload" },
 ];
 
