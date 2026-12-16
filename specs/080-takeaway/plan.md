@@ -1,7 +1,7 @@
 # Implementation Plan: Takeaway
 
 ## Approach
-A new vertical slice, `Features/Takeaways/`, plus a management page and a second source of
+A new vertical slice, `Features/Takeaways/`, plus a management view in the weekly planner and a second source of
 wheel segments.
 
 ## Stacks Affected
