@@ -5,8 +5,8 @@ using RecipeApi.Infrastructure;
 namespace RecipeApi.Features.ShoppingList;
 
 /// <summary>
-/// Shared plumbing for group-scoped controllers (the shopping list), which live under
-/// <c>api/groups/{groupId}/…</c> and are open to group members only.
+/// Shared plumbing for controllers over group-owned data (the shopping list and takeaway),
+/// which is open to group members only.
 /// </summary>
 public abstract class GroupScopedController : ControllerBase
 {

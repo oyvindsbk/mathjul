@@ -27,6 +27,9 @@ export interface Category {
  */
 export const TILBEHOR_CATEGORY_ID = 16;
 
+/** Takeaway counts as dinner on the wheel, so it survives this filter (spec 080). */
+export const MIDDAG_CATEGORY_ID = 3;
+
 /**
  * Id of the seeded "Jul" category (group "Anledning") behind the /jul page.
  * Must match RecipeCategories.JulId on the backend.

@@ -949,6 +949,53 @@ namespace RecipeApi.Migrations
                     b.ToTable("ShoppingListItems");
                 });
 
+            modelBuilder.Entity("RecipeApi.Features.Takeaways.Takeaway", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByEmail")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("OrderUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Place")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("Takeaways");
+                });
+
             modelBuilder.Entity("RecipeApi.Features.FeaturePlanner.BugCard", b =>
                 {
                     b.HasBaseType("RecipeApi.Features.FeaturePlanner.FeatureCard");
@@ -1162,6 +1209,17 @@ namespace RecipeApi.Migrations
                 });
 
             modelBuilder.Entity("RecipeApi.Features.ShoppingList.ShoppingListItem", b =>
+                {
+                    b.HasOne("RecipeApi.Features.Groups.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("RecipeApi.Features.Takeaways.Takeaway", b =>
                 {
                     b.HasOne("RecipeApi.Features.Groups.Group", "Group")
                         .WithMany()

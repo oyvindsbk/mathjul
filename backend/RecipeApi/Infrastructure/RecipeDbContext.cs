@@ -10,6 +10,7 @@ using RecipeApi.Features.HeftyMesterskapet;
 using RecipeApi.Features.Oda;
 using RecipeApi.Features.Recipes;
 using RecipeApi.Features.ShoppingList;
+using RecipeApi.Features.Takeaways;
 
 namespace RecipeApi.Infrastructure;
 
@@ -31,6 +32,7 @@ public class RecipeDbContext : DbContext
     public DbSet<MealPlan> MealPlans { get; set; }
     public DbSet<MatkasseRecipe> MatkasseRecipes { get; set; }
     public DbSet<ShoppingListItem> ShoppingListItems { get; set; }
+    public DbSet<Takeaway> Takeaways { get; set; }
     public DbSet<OdaConnection> OdaConnections { get; set; }
     public DbSet<OdaClientRegistration> OdaClientRegistrations { get; set; }
     public DbSet<OdaProductChoice> OdaProductChoices { get; set; }
@@ -141,6 +143,21 @@ public class RecipeDbContext : DbContext
             entity.HasOne(e => e.Recipe)
                   .WithMany()
                   .HasForeignKey(e => e.RecipeId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Configure Takeaway entity (spec 080): dies with its group.
+        modelBuilder.Entity<Takeaway>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(Takeaway.MaxNameLength);
+            entity.Property(e => e.Place).IsRequired().HasMaxLength(Takeaway.MaxPlaceLength);
+            entity.Property(e => e.OrderUrl).HasMaxLength(Takeaway.MaxOrderUrlLength);
+            entity.Property(e => e.Note).HasMaxLength(Takeaway.MaxNoteLength);
+            entity.Property(e => e.CreatedByEmail).IsRequired().HasMaxLength(200);
+            entity.HasOne(e => e.Group)
+                  .WithMany()
+                  .HasForeignKey(e => e.GroupId)
                   .OnDelete(DeleteBehavior.Cascade);
         });
 
