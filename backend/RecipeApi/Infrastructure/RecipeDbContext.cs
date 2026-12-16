@@ -529,3 +529,11 @@ public class RecipeDbContext : DbContext
         );
     }
 }
+
+/// <summary>The SQL Server options every RecipeDbContext registration must use.</summary>
+public static class RecipeDbContextOptions
+{
+    public static void Configure(Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder sql) =>
+        // EF Core 11 assumes 160; the local Azure SQL Edge container only supports 150.
+        sql.UseCompatibilityLevel(150);
+}

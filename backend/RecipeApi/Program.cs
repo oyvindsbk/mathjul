@@ -55,7 +55,8 @@ var hasAspireConnection = !string.IsNullOrEmpty(builder.Configuration.GetConnect
 if (hasAspireConnection)
 {
     // Running via Aspire - use the injected connection string
-    builder.AddSqlServerDbContext<RecipeDbContext>("recipedb");
+    builder.AddSqlServerDbContext<RecipeDbContext>("recipedb",
+        configureDbContextOptions: options => options.UseSqlServer(RecipeDbContextOptions.Configure));
 }
 else
 {
@@ -64,7 +65,7 @@ else
         ?? throw new InvalidOperationException("Connection string 'RecipeDb' not found in appsettings.json");
     
     builder.Services.AddDbContext<RecipeDbContext>(options =>
-        options.UseSqlServer(connectionString));
+        options.UseSqlServer(connectionString, RecipeDbContextOptions.Configure));
 }
 #else
 // Release build - connection string from config/Key Vault
@@ -78,13 +79,13 @@ if (IsLocalDev())
 {
     // Release build running locally (e.g. via Aspire) - plain SQL auth
     builder.Services.AddDbContext<RecipeDbContext>(options =>
-        options.UseSqlServer(connectionString));
+        options.UseSqlServer(connectionString, RecipeDbContextOptions.Configure));
 }
 else
 {
     // Production - uses managed identity authentication (no passwords)
     builder.Services.AddDbContext<RecipeDbContext>(options =>
-        options.UseSqlServer(connectionString)
+        options.UseSqlServer(connectionString, RecipeDbContextOptions.Configure)
                .AddInterceptors(new AzureAdTokenInterceptor()));
 }
 #endif

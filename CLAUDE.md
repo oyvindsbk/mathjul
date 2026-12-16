@@ -1,6 +1,6 @@
 clear# mathjul -- Food Recipes Application
 
-Full-stack recipe management app with AI-powered recipe extraction. ASP.NET Core 9 backend, Next.js 15 frontend, Azure deployment with Bicep IaC.
+Full-stack recipe management app with AI-powered recipe extraction. ASP.NET Core 11 backend, Next.js 15 frontend, Azure deployment with Bicep IaC.
 
 ## Spec & Plan
 
@@ -103,7 +103,7 @@ frontend/                        # Next.js 15 (App Router, standalone output)
     hooks/                       # Custom React hooks
   middleware.ts                  # Server-side auth middleware
 
-backend/RecipeApi/               # ASP.NET Core 9 Web API
+backend/RecipeApi/               # ASP.NET Core 11 Web API
   Features/
     Auth/                        # Authentication (TokenService, AuthController)
     Recipes/                     # Recipe CRUD + AI extraction
@@ -137,7 +137,7 @@ scripts/                         # Azure deployment scripts
 - **Feature branches:** ALWAYS create feature branches, never commit to main directly
 
 ### Database
-- Entity Framework Core 9 with SQL Server
+- Entity Framework Core 11 with SQL Server
 - Recipe model: Title, Description, CookTime, Ingredients, Instructions, Difficulty, Servings, ImageUrl
 - Auto-seed with 4 default recipes in dev mode
 - Connection string: `"recipedb"` (Aspire) or `CONNECTION_STRING_RECIPEDB` env var (prod)
