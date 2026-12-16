@@ -29,6 +29,8 @@ class TakeawayService {
       method,
       headers,
       credentials: 'include',
+      // The wheel waits for this list, so a stalled network must not hang it.
+      signal: method === 'GET' ? AbortSignal.timeout(appConfig.mocking.fetchTimeout) : undefined,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) {

@@ -1,26 +1,32 @@
 'use client';
 
 import type { Recipe } from '@/lib/mock-data';
+import type { Takeaway } from '@/lib/services/takeaway.service';
+
+/** One thing the wheel can land on. Recipe and takeaway ids overlap, hence the key. */
+export type WheelOption =
+  | { kind: 'recipe'; key: string; label: string; recipe: Recipe }
+  | { kind: 'takeaway'; key: string; label: string; takeaway: Takeaway };
 
 export interface OptionCandidate {
-  recipe: Recipe;
+  option: WheelOption;
   color: string;
 }
 
 interface OptionListProps {
   candidates: OptionCandidate[];
-  excludedRecipeIds: number[];
-  onToggleRecipe: (id: number) => void;
+  excludedKeys: string[];
+  onToggleOption: (key: string) => void;
   onIncludeAll: () => void;
 }
 
 export default function OptionList({
   candidates,
-  excludedRecipeIds,
-  onToggleRecipe,
+  excludedKeys,
+  onToggleOption,
   onIncludeAll,
 }: OptionListProps) {
-  const excludedCount = candidates.filter(c => excludedRecipeIds.includes(c.recipe.id)).length;
+  const excludedCount = candidates.filter(c => excludedKeys.includes(c.option.key)).length;
   const includedCount = candidates.length - excludedCount;
 
   if (candidates.length === 0) return null;
@@ -42,17 +48,17 @@ export default function OptionList({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
-        {candidates.map(({ recipe, color }) => {
-          const included = !excludedRecipeIds.includes(recipe.id);
+        {candidates.map(({ option, color }) => {
+          const included = !excludedKeys.includes(option.key);
           return (
             <label
-              key={recipe.id}
+              key={option.key}
               className="flex items-center gap-2 min-w-0 cursor-pointer py-0.5 group"
             >
               <input
                 type="checkbox"
                 checked={included}
-                onChange={() => onToggleRecipe(recipe.id)}
+                onChange={() => onToggleOption(option.key)}
                 className="shrink-0 w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-400 cursor-pointer"
               />
               <span
@@ -69,7 +75,7 @@ export default function OptionList({
                   included ? 'text-gray-700' : 'text-gray-400 line-through'
                 }`}
               >
-                {recipe.title}
+                {option.label}
               </span>
             </label>
           );

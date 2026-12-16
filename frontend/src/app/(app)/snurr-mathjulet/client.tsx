@@ -4,12 +4,13 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { recipeService } from '@/lib/services/recipe.service';
 import { useAuth } from '@/lib/context/AuthContext';
-import type { Recipe, Category } from '@/lib/mock-data';
+import { MIDDAG_CATEGORY_ID, type Recipe, type Category } from '@/lib/mock-data';
+import { takeawayService, type Takeaway } from '@/lib/services/takeaway.service';
 import { recipeHref } from '@/lib/recipe-url';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import SnurrLoading from './loading';
 import FilterPanel from './FilterPanel';
-import OptionList, { type OptionCandidate } from './OptionList';
+import OptionList, { type OptionCandidate, type WheelOption } from './OptionList';
 
 const MAX_SEGMENTS = 20;
 
@@ -29,16 +30,17 @@ function recipeHasIngredient(ingredientNames: string[] | undefined, name: string
 
 export default function SnurrClient() {
   const [allRecipes, setAllRecipes] = useState<Recipe[]>([]);
+  const [takeaways, setTakeaways] = useState<Takeaway[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [ingredientNamesByRecipe, setIngredientNamesByRecipe] = useState<Record<number, string[]>>({});
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<number[]>([]);
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([]);
-  const [excludedRecipeIds, setExcludedRecipeIds] = useState<number[]>([]);
+  const [excludedKeys, setExcludedKeys] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
-  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+  const [selected, setSelected] = useState<WheelOption | null>(null);
   const { token, isLoading: authLoading } = useAuth();
 
   // Track cumulative rotation so each spin builds on the last, preventing rollback
@@ -48,12 +50,15 @@ export default function SnurrClient() {
     if (authLoading) return;
     const fetchData = async () => {
       try {
-        const [recipesData, categoriesData, ingredientNamesData] = await Promise.all([
+        const [recipesData, categoriesData, ingredientNamesData, takeawayData] = await Promise.all([
           recipeService.getAllRecipes(token || undefined),
           recipeService.getAllCategories(token || undefined),
           recipeService.getIngredientNamesByRecipe(token || undefined),
+          // Recipes alone still make a wheel, e.g. offline (spec 080).
+          takeawayService.getAll(token || undefined).catch(() => []),
         ]);
         setAllRecipes(recipesData);
+        setTakeaways(takeawayData);
         setCategories(categoriesData);
         setIngredientNamesByRecipe(ingredientNamesData);
         setError(null);
@@ -70,32 +75,32 @@ export default function SnurrClient() {
     setSelectedCategoryIds(prev =>
       prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]
     );
-    setSelectedRecipe(null);
+    setSelected(null);
   }
 
   function toggleIngredient(name: string) {
     setSelectedIngredients(prev =>
       prev.includes(name) ? prev.filter(i => i !== name) : [...prev, name]
     );
-    setSelectedRecipe(null);
+    setSelected(null);
   }
 
   function clearAllFilters() {
     setSelectedCategoryIds([]);
     setSelectedIngredients([]);
-    setSelectedRecipe(null);
+    setSelected(null);
   }
 
-  function toggleRecipeExclusion(id: number) {
-    setExcludedRecipeIds(prev =>
-      prev.includes(id) ? prev.filter(r => r !== id) : [...prev, id]
+  function toggleExclusion(key: string) {
+    setExcludedKeys(prev =>
+      prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
     );
-    setSelectedRecipe(null);
+    setSelected(null);
   }
 
-  function includeAllRecipes() {
-    setExcludedRecipeIds([]);
-    setSelectedRecipe(null);
+  function includeAll() {
+    setExcludedKeys([]);
+    setSelected(null);
   }
 
   const allIngredientNames = useMemo(() => {
@@ -119,14 +124,32 @@ export default function SnurrClient() {
     return categoryOk && ingredientsOk;
   });
 
-  const wheelCandidates = filteredRecipes.slice(0, MAX_SEGMENTS);
+  // Takeaway is dinner: it survives the Middag filter, but has no ingredients or other categories.
+  const takeawayMatches =
+    selectedIngredients.length === 0 &&
+    (selectedCategoryIds.length === 0 || selectedCategoryIds.includes(MIDDAG_CATEGORY_ID));
 
-  const candidatesWithColor: OptionCandidate[] = wheelCandidates.map((recipe, i) => ({
+  // Takeaway takes its segments first so the cap never drops it; recipes fill the rest.
+  const takeawayOptions: WheelOption[] = (takeawayMatches ? takeaways : []).map(t => ({
+    kind: 'takeaway',
+    key: `takeaway-${t.id}`,
+    label: `${t.name} – ${t.place}`,
+    takeaway: t,
+  }));
+  const recipeOptions: WheelOption[] = filteredRecipes.map(recipe => ({
+    kind: 'recipe',
+    key: `recipe-${recipe.id}`,
+    label: recipe.title,
     recipe,
+  }));
+  const wheelCandidates = [...takeawayOptions, ...recipeOptions].slice(0, MAX_SEGMENTS);
+
+  const candidatesWithColor: OptionCandidate[] = wheelCandidates.map((option, i) => ({
+    option,
     color: SEGMENT_COLORS[i % SEGMENT_COLORS.length],
   }));
 
-  const segments = candidatesWithColor.filter(c => !excludedRecipeIds.includes(c.recipe.id));
+  const segments = candidatesWithColor.filter(c => !excludedKeys.includes(c.option.key));
   const segmentAngle = segments.length > 0 ? 360 / segments.length : 0;
 
   const hasActiveFilters = selectedCategoryIds.length > 0 || selectedIngredients.length > 0;
@@ -155,12 +178,12 @@ export default function SnurrClient() {
 
     cumulativeRotation.current += totalDelta;
     setSpinning(true);
-    setSelectedRecipe(null);
+    setSelected(null);
     setRotation(cumulativeRotation.current);
 
     setTimeout(() => {
       setSpinning(false);
-      setSelectedRecipe(segments[winnerIndex].recipe);
+      setSelected(segments[winnerIndex].option);
     }, SPIN_DURATION + 50);
   }
 
@@ -179,24 +202,35 @@ export default function SnurrClient() {
     );
   }
 
+  const header = (
+    <>
+      <div className="mb-6">
+        <Link href="/" className="text-blue-600 hover:underline text-sm">
+          ← Tilbake til oppskrifter
+        </Link>
+      </div>
+      <h1 className="text-3xl font-bold text-gray-900 text-center mb-2">
+        Snurr mathjulet 🎡
+      </h1>
+      <p className="text-gray-600 text-center mb-2">
+        Usikker på hva det skal bli i kveld? Snurr mathjulet og la tilfeldighetene bestemme middagen — eller bruk filtrene for å styre litt selv.
+      </p>
+      <p className="text-center mb-6">
+        <Link href="/takeaway" className="text-blue-600 hover:underline text-sm">
+          Legg til takeaway 🥡
+        </Link>
+      </p>
+    </>
+  );
+
   if (wheelCandidates.length < 2) {
     const reason = hasActiveFilters
-      ? 'Ingen oppskrifter matcher filtrene dine. Prøv å fjerne noen filtre.'
-      : 'Du trenger minst 2 oppskrifter som matcher filtrene dine for å snurre mathjulet.';
+      ? 'Ingen alternativer matcher filtrene dine. Prøv å fjerne noen filtre.'
+      : 'Du trenger minst 2 alternativer som matcher filtrene dine for å snurre mathjulet.';
     return (
       <div className="min-h-screen bg-gray-50 py-12 px-4">
         <div className="max-w-2xl mx-auto">
-          <div className="mb-6">
-            <Link href="/" className="text-blue-600 hover:underline text-sm">
-              ← Tilbake til oppskrifter
-            </Link>
-          </div>
-          <h1 className="text-3xl font-bold text-gray-900 text-center mb-2">
-            Snurr mathjulet 🎡
-          </h1>
-          <p className="text-gray-600 text-center mb-6">
-            Usikker på hva det skal bli i kveld? Snurr mathjulet og la tilfeldighetene bestemme middagen — eller bruk filtrene for å styre litt selv.
-          </p>
+          {header}
           <FilterPanel
             categories={categories}
             selectedCategoryIds={selectedCategoryIds}
@@ -219,17 +253,7 @@ export default function SnurrClient() {
     return (
       <div className="min-h-screen bg-gray-50 py-12 px-4">
         <div className="max-w-2xl mx-auto">
-          <div className="mb-6">
-            <Link href="/" className="text-blue-600 hover:underline text-sm">
-              ← Tilbake til oppskrifter
-            </Link>
-          </div>
-          <h1 className="text-3xl font-bold text-gray-900 text-center mb-2">
-            Snurr mathjulet 🎡
-          </h1>
-          <p className="text-gray-600 text-center mb-6">
-            Usikker på hva det skal bli i kveld? Snurr mathjulet og la tilfeldighetene bestemme middagen — eller bruk filtrene for å styre litt selv.
-          </p>
+          {header}
           <FilterPanel
             categories={categories}
             selectedCategoryIds={selectedCategoryIds}
@@ -242,14 +266,14 @@ export default function SnurrClient() {
           <div className="text-center mb-6">
             <p className="text-2xl mb-2">🍽️</p>
             <p className="text-gray-700 mb-4">
-              Du har valgt bort for mange alternativer. Du trenger minst 2 inkluderte oppskrifter for å snurre mathjulet.
+              Du har valgt bort for mange alternativer. Du trenger minst 2 inkluderte alternativer for å snurre mathjulet.
             </p>
           </div>
           <OptionList
             candidates={candidatesWithColor}
-            excludedRecipeIds={excludedRecipeIds}
-            onToggleRecipe={toggleRecipeExclusion}
-            onIncludeAll={includeAllRecipes}
+            excludedKeys={excludedKeys}
+            onToggleOption={toggleExclusion}
+            onIncludeAll={includeAll}
           />
         </div>
       </div>
@@ -269,18 +293,7 @@ export default function SnurrClient() {
     <div className="min-h-screen bg-gray-50 py-12 px-4">
       <div className="max-w-2xl mx-auto">
         <OfflineNotice />
-        <div className="mb-6">
-          <Link href="/" className="text-blue-600 hover:underline text-sm">
-            ← Tilbake til oppskrifter
-          </Link>
-        </div>
-
-        <h1 className="text-3xl font-bold text-gray-900 text-center mb-2">
-          Snurr mathjulet 🎡
-        </h1>
-        <p className="text-gray-600 text-center mb-6">
-          Usikker på hva det skal bli i kveld? Snurr mathjulet og la tilfeldighetene bestemme middagen — eller bruk filtrene for å styre litt selv.
-        </p>
+        {header}
 
         <FilterPanel
           categories={categories}
@@ -346,13 +359,13 @@ export default function SnurrClient() {
           {/* Options */}
           <OptionList
             candidates={candidatesWithColor}
-            excludedRecipeIds={excludedRecipeIds}
-            onToggleRecipe={toggleRecipeExclusion}
-            onIncludeAll={includeAllRecipes}
+            excludedKeys={excludedKeys}
+            onToggleOption={toggleExclusion}
+            onIncludeAll={includeAll}
           />
 
           {/* Spin button */}
-          {!selectedRecipe && (
+          {!selected && (
             <button
               onClick={spin}
               disabled={spinning}
@@ -363,20 +376,37 @@ export default function SnurrClient() {
           )}
 
           {/* Result card */}
-          {selectedRecipe && (
+          {selected && (
             <div className="w-full bg-white rounded-2xl shadow-lg p-8 text-center border-2 border-blue-200">
-              <p className="text-gray-500 text-sm mb-2 uppercase tracking-wide">Dagens oppskrift</p>
-              <h2 className="text-2xl font-bold text-gray-900 mb-3">{selectedRecipe.title}</h2>
-              {selectedRecipe.description && (
-                <p className="text-gray-600 mb-6">{selectedRecipe.description}</p>
+              <p className="text-gray-500 text-sm mb-2 uppercase tracking-wide">
+                {selected.kind === 'recipe' ? 'Dagens oppskrift' : 'Dagens takeaway'}
+              </p>
+              <h2 className="text-2xl font-bold text-gray-900 mb-3">{selected.label}</h2>
+              {selected.kind === 'recipe' && selected.recipe.description && (
+                <p className="text-gray-600 mb-6">{selected.recipe.description}</p>
+              )}
+              {selected.kind === 'takeaway' && selected.takeaway.note && (
+                <p className="text-gray-600 mb-6">{selected.takeaway.note}</p>
               )}
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                <Link
-                  href={recipeHref(selectedRecipe.id, selectedRecipe.title)}
-                  className="inline-flex items-center justify-center px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
-                >
-                  Se oppskrift →
-                </Link>
+                {selected.kind === 'recipe' && (
+                  <Link
+                    href={recipeHref(selected.recipe.id, selected.recipe.title)}
+                    className="inline-flex items-center justify-center px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                  >
+                    Se oppskrift →
+                  </Link>
+                )}
+                {selected.kind === 'takeaway' && selected.takeaway.orderUrl && (
+                  <a
+                    href={selected.takeaway.orderUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                  >
+                    Bestill →
+                  </a>
+                )}
                 <button
                   onClick={spin}
                   className="inline-flex items-center justify-center px-6 py-3 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors"
