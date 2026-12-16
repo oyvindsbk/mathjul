@@ -16,6 +16,7 @@ import type { MatkasseRecipe } from "@/lib/services/matkasse.service";
 import type { Recipe } from "@/lib/mock-data";
 import { formatDate, parseDateKey } from "@/components/ukesplanlegger/entryDisplay";
 import { HandlelistePanel } from "@/components/handleliste/HandlelistePanel";
+import { TakeawayPanel } from "@/components/takeaway/TakeawayPanel";
 import { useReconnectKey, useShowingStored } from "@/lib/offline/fallback";
 import { storedMealPlanInfo } from "@/lib/offline/planner";
 import { isoWeek } from "@/lib/offline/snapshots";
@@ -46,6 +47,8 @@ function computeHighlightedDays(monday: Date | null): Set<string> {
   return result;
 }
 
+type View = "plan" | "handleliste" | "takeaway";
+
 export function UkesplanleggerClient() {
   const { token, isLoading: authLoading } = useAuth();
   const router = useRouter();
@@ -55,7 +58,10 @@ export function UkesplanleggerClient() {
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   // "beholdning" is the view's name before 075; old links and bookmarks still open the list.
   const viewParam = searchParams.get("view");
-  const view: "plan" | "handleliste" = viewParam === "handleliste" || viewParam === "beholdning" ? "handleliste" : "plan";
+  const view: View =
+    viewParam === "handleliste" || viewParam === "beholdning" ? "handleliste"
+    : viewParam === "takeaway" ? "takeaway"
+    : "plan";
   const [mealPlanEnabled, setMealPlanEnabled] = useState(true);
   const [plans, setPlans] = useState<MealPlan[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
@@ -152,7 +158,7 @@ export function UkesplanleggerClient() {
     router.replace(`?${params.toString()}`, { scroll: false });
   }, [router, searchParams]);
 
-  const handleViewChange = useCallback((next: "plan" | "handleliste") => {
+  const handleViewChange = useCallback((next: View) => {
     const params = new URLSearchParams(searchParams.toString());
     // `tab` belonged to the Beholdning view's tabs, which are gone.
     params.delete("tab");
@@ -188,7 +194,7 @@ export function UkesplanleggerClient() {
   }, [token, selectedGroupId, viewYear, viewMonth]);
 
   useEffect(() => {
-    // The Handleliste view does not show the calendar, so there is nothing to load for it.
+    // The other views do not show the calendar, so there is nothing to load for it.
     if (view === "plan") fetchPlans();
     // reconnectKey: back online after showing stored plans, load live ones (074 R11).
   }, [fetchPlans, view, reconnectKey]);
@@ -414,6 +420,7 @@ export function UkesplanleggerClient() {
             {([
               { id: "plan", label: "Ukeplan" },
               { id: "handleliste", label: "Handleliste" },
+              { id: "takeaway", label: "Takeaway" },
             ] as const).map((option) => (
               <button
                 key={option.id}
@@ -476,6 +483,9 @@ export function UkesplanleggerClient() {
 
         {view === "handleliste" ? (
           token && selectedGroupId ? <HandlelistePanel groupId={selectedGroupId} token={token} /> : null
+        ) : view === "takeaway" ? (
+          // Keyed by group, so a half-filled form never follows a group switch.
+          token && selectedGroupId ? <TakeawayPanel key={selectedGroupId} groupId={selectedGroupId} token={token} /> : null
         ) : !mealPlanEnabled ? (
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
             <p className="text-gray-500 text-lg mb-2">Ukesplanleggeren er deaktivert for denne gruppen.</p>

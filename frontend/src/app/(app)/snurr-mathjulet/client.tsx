@@ -216,7 +216,7 @@ export default function SnurrClient() {
         Usikker på hva det skal bli i kveld? Snurr mathjulet og la tilfeldighetene bestemme middagen — eller bruk filtrene for å styre litt selv.
       </p>
       <p className="text-center mb-6">
-        <Link href="/takeaway" className="text-blue-600 hover:underline text-sm">
+        <Link href="/ukesplanlegger?view=takeaway" className="text-blue-600 hover:underline text-sm">
           Legg til takeaway 🥡
         </Link>
       </p>

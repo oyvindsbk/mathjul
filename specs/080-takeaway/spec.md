@@ -12,16 +12,16 @@ steps, servings or cook time, but does need to say where it comes from.
 - A takeaway has a name and a place (both required), and an optional order link and note.
 - It belongs to exactly one group. All members of the group can see, add, edit and delete.
   Non-members cannot see or change it.
-- A new "Takeaway" page lists the entries of your groups and lets you manage them.
-  With several groups, you pick the group when adding.
-- Without any group, the page says you need one and links to the groups page.
+- A "Takeaway" view in the weekly planner, next to Ukeplan and Handleliste, lists and manages
+  the entries of the selected group. It has no menu item of its own.
+- Without any group, the planner says you need one and links to the groups page.
 - The wheel shows the entries of all your groups, labelled "<name> – <place>".
   They are included by default and can be unchecked like recipes.
 - Entries stay when the "Middag" filter is selected. Any other category filter, or an
   ingredient filter, removes them.
 - The 20-segment cap never pushes takeaway entries off the wheel; recipes fill the rest.
 - Landing on one shows the place, the note and the order link instead of "Se oppskrift".
-- Recipe lists, search and the meal planner are untouched.
+- Recipe lists, search and the meal plan itself are untouched.
 
 ## Design
 
@@ -36,12 +36,12 @@ All require login and group membership.
 - `OrderUrl` must be an absolute http(s) URL.
 
 ### UI Changes
-- `/takeaway` page with list and add/edit form, linked from the navigation and the wheel.
+- `/ukesplanlegger?view=takeaway` with list and add/edit form, linked from the wheel.
 - Wheel: fetches takeaways alongside recipes. Segments are keyed by type and id, since recipe
   and takeaway ids can collide.
 
 ## Out of Scope
-- Takeaway in the meal planner.
+- Putting takeaway on a day in the meal plan.
 - Images, menus, prices, opening hours.
 - Sharing one entry between several groups.
 - Offline access: offline, the wheel shows recipes only.
