@@ -16,7 +16,7 @@ const recipes = Array.from({ length: 25 }, (_, i) => ({
 
 async function mockRecipeApi(page: Page) {
   await page.route(`${API}/api/recipes`, (route) => route.fulfill({ json: recipes }));
-  await page.route(`${API}/api/recipes/ingredient-names`, (route) => route.fulfill({ json: [] }));
+  await page.route(`${API}/api/recipes/ingredient-names`, (route) => route.fulfill({ json: [{ recipeId: 1, ingredientNames: ['kylling'] }] }));
   await page.route(`${API}/api/categories`, (route) => route.fulfill({ json: categories }));
 }
 
@@ -40,6 +40,19 @@ test.describe('Takeaway på mathjulet', () => {
     await page.getByRole('button', { name: 'Middag', exact: true }).click();
     await page.getByRole('button', { name: 'Dessert', exact: true }).click();
     await expect(page.getByText('Ingen alternativer matcher filtrene dine')).toBeVisible();
+  });
+
+  test('can be unticked, and an ingredient filter removes it', async ({ page }) => {
+    await mockTakeaways(page, [takeaway(1, 'Pepperoni')]);
+    await page.goto('/snurr-mathjulet');
+
+    await page.getByLabel('Pepperoni – Peppes').uncheck();
+    await expect(page.getByText('Alternativer på hjulet (19 av 20)')).toBeVisible();
+
+    await page.getByRole('button', { name: /Filtrer/ }).click();
+    await page.getByPlaceholder(/Søk etter ingrediens/).fill('kylling');
+    await page.getByPlaceholder(/Søk etter ingrediens/).press('Enter');
+    await expect(page.getByLabel('Pepperoni – Peppes')).toHaveCount(0);
   });
 
   test('landing on takeaway shows the note and order link', async ({ page }) => {

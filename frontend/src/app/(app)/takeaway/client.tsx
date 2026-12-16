@@ -19,6 +19,7 @@ export default function TakeawayClient() {
   const [form, setForm] = useState<TakeawayInput>(EMPTY);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +34,10 @@ export default function TakeawayClient() {
         setGroups(myGroups);
         setGroupId(current => current ?? myGroups[0]?.id ?? null);
       })
-      .catch(() => setError('Kunne ikke laste takeaway'))
+      .catch(() => {
+        setLoadFailed(true);
+        setError('Kunne ikke laste takeaway');
+      })
       .finally(() => setLoading(false));
   }, [authLoading, token, reload]);
 
@@ -112,7 +116,7 @@ export default function TakeawayClient() {
 
         {loading ? (
           <p className="text-gray-500">Laster...</p>
-        ) : groups.length === 0 ? (
+        ) : loadFailed ? null : groups.length === 0 ? (
           <p className="text-gray-700">
             Takeaway deles i en gruppe.{' '}
             <Link href="/grupper" className="text-blue-600 hover:underline">Lag en gruppe</Link> for å komme i gang.

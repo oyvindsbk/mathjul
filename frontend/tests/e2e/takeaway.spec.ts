@@ -45,4 +45,13 @@ test.describe('Takeaway', () => {
 
     await expect(page.getByRole('link', { name: 'Lag en gruppe' })).toHaveAttribute('href', '/grupper');
   });
+
+  test('a failed load does not claim there is no group', async ({ page }) => {
+    await mockGroups(page);
+    await page.route(`${API}/api/takeaways`, (route) => route.fulfill({ status: 500, json: {} }));
+    await page.goto('/takeaway');
+
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('Kunne ikke laste takeaway');
+    await expect(page.getByRole('link', { name: 'Lag en gruppe' })).toHaveCount(0);
+  });
 });
