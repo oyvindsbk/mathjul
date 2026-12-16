@@ -60,5 +60,7 @@ public static class NotesDbContextOptions
 {
     /// <summary>The SQL Server options every NotesDbContext registration must use.</summary>
     public static void Configure(Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder sql) =>
-        sql.MigrationsHistoryTable("__EFMigrationsHistory", NotesDbContext.Schema);
+        sql.MigrationsHistoryTable("__EFMigrationsHistory", NotesDbContext.Schema)
+            // EF Core 11 assumes 160; the local Azure SQL Edge container only supports 150.
+            .UseCompatibilityLevel(150);
 }

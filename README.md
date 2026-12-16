@@ -13,7 +13,7 @@ A full-stack recipe management application with AI-powered recipe extraction fro
 ## Architecture
 
 - **Frontend**: Next.js 15 with TypeScript, deployed to Azure Container Apps
-- **Backend**: ASP.NET Core 9.0 Web API with vertical slice architecture, deployed to Azure Container Apps
+- **Backend**: ASP.NET Core 11 Web API with vertical slice architecture, deployed to Azure Container Apps
 - **Database**: Azure SQL Database with Entity Framework Core
 - **AI**: Azure OpenAI GPT-4 for recipe extraction
 - **Security**: Azure Key Vault for secrets management
@@ -46,7 +46,7 @@ A full-stack recipe management application with AI-powered recipe extraction fro
 
 ### Prerequisites
 
-- .NET 9.0 SDK
+- .NET 11 SDK
 - Node.js 18+
 - Docker Desktop
 - Azure CLI
